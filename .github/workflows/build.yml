@@ -117,6 +117,56 @@ jobs:
           name: clawPDF-${{ env.VERSION }}
           path: dist/*
 
+      # Installs the MSI on the build machine: the installer must succeed, create the
+      # printer and remove it again on uninstall. Results are also written as annotations.
+      - name: Smoke test - install
+        run: |
+          $msi = (Get-ChildItem dist\*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            Get-Content "$env:RUNNER_TEMP\install.log" -Tail 100
+            Write-Host "::error title=Install::msiexec exit code $($p.ExitCode)"
+            exit 1
+          }
+          $printer = Get-Printer -Name clawPDF -ErrorAction SilentlyContinue
+          if (-not $printer) { Write-Host "::error title=Install::printer 'clawPDF' was not created"; exit 1 }
+          $port = Get-PrinterPort -Name $printer.PortName
+          Write-Host "::notice title=Printer::$($printer.Name) | port $($printer.PortName) ($($port.Description)) | driver $($printer.DriverName)"
+          $dir = "${env:ProgramFiles(x86)}\clawPDF"
+          $exe = Get-Item "$dir\clawPDF.exe"
+          Write-Host "::notice title=Installed::$dir | clawPDF.exe $($exe.VersionInfo.FileVersion) | $((Get-ChildItem $dir -Recurse -File).Count) files"
+          $com = Test-Path 'Registry::HKEY_CLASSES_ROOT\clawPDF.JobQueue'
+          Write-Host "::notice title=COM::ProgId clawPDF.JobQueue registered: $com"
+
+      - name: Smoke test - print a test page
+        continue-on-error: true
+        run: |
+          "clawPDF smoke test $(Get-Date -Format o)" | Out-Printer -Name clawPDF
+          Start-Sleep -Seconds 30
+          $found = @(
+            "$env:LOCALAPPDATA\Temp\clawPDF", "$env:TEMP\clawPDF", "$env:SystemRoot\Temp"
+          ) | Where-Object { Test-Path $_ } |
+            ForEach-Object { Get-ChildItem $_ -Recurse -File -Include *.ps, *.inf, *.pdf -ErrorAction SilentlyContinue } |
+            Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-5) }
+          $list = ($found | ForEach-Object { "$($_.FullName) ($($_.Length) bytes)" }) -join ' ; '
+          $jobs = (Get-PrintJob -PrinterName clawPDF -ErrorAction SilentlyContinue | ForEach-Object { "$($_.DocumentName): $($_.JobStatus)" }) -join ' ; '
+          $procs = (Get-Process clawPDF, clawPDF.Bridge -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) (session $($_.SessionId))" }) -join ', '
+          Write-Host "::notice title=Print test::spool files: [$list] | queue: [$jobs] | processes: [$procs]"
+          if (-not $found) { exit 1 }
+
+      - name: Smoke test - uninstall
+        run: |
+          Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
+          $msi = (Get-ChildItem dist\*.msi).FullName
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart /l*v `"$env:RUNNER_TEMP\uninstall.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+            Get-Content "$env:RUNNER_TEMP\uninstall.log" -Tail 100
+            Write-Host "::error title=Uninstall::msiexec exit code $($p.ExitCode)"
+            exit 1
+          }
+          if (Get-Printer -Name clawPDF -ErrorAction SilentlyContinue) { Write-Host "::error title=Uninstall::printer still present"; exit 1 }
+          Write-Host "::notice title=Uninstall::printer removed, exit code 0"
+
       - name: Publish release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
