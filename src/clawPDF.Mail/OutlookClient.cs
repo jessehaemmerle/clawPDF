@@ -119,7 +119,7 @@ namespace clawSoft.clawPDF.Mail
 
         private void AddHtmlBody(dynamic mail, string body)
         {
-            if (!body.Contains("<")) body = ConvertToHtml(body);
+            if (!EmlClient.LooksLikeHtml(body)) body = EmlClient.TextToHtml(body);
 
             string html = mail.HtmlBody;
 
@@ -141,15 +141,6 @@ namespace clawSoft.clawPDF.Mail
         private void AddTextBody(dynamic mail, string body)
         {
             mail.Body = body + mail.Body;
-        }
-
-        private string ConvertToHtml(string body)
-        {
-            var sb = new StringBuilder();
-
-            foreach (var line in body.Split('\n')) sb.AppendFormat("<p class=\"MsoNormal\">{0}</p>", line.Trim('\r'));
-
-            return sb.ToString();
         }
     }
 }

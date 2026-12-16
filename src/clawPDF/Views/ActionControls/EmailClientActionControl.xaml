@@ -8,6 +8,15 @@
                               d:DesignHeight="300" d:DesignWidth="300" x:ClassModifier="internal">
     <StackPanel>
         <Label>
+            <TextBlock Name="ClientTypeText">E-mail program:</TextBlock>
+        </Label>
+        <ComboBox Name="ClientTypeComboBox" SelectedValuePath="Tag" SelectedValue="{Binding CurrentProfile.EmailClient.ClientType}" Height="24">
+            <ComboBoxItem Name="ClientTypeAutoItem" Tag="Auto">Automatic (recommended)</ComboBoxItem>
+            <ComboBoxItem Name="ClientTypeClassicOutlookItem" Tag="ClassicOutlook">Classic Outlook</ComboBoxItem>
+            <ComboBoxItem Name="ClientTypeNewOutlookItem" Tag="NewOutlook">New Outlook (opens a draft file)</ComboBoxItem>
+            <ComboBoxItem Name="ClientTypeMapiItem" Tag="Mapi">Default e-mail program (MAPI)</ComboBoxItem>
+        </ComboBox>
+        <Label>
             <TextBlock Name="RecipientsText">Recipients:</TextBlock>
         </Label>
         <CheckBox Name="EmailAutoDetect"

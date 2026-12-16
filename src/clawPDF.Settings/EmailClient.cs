@@ -77,6 +77,11 @@ namespace clawSoft.clawPDF.Core.Settings
         /// </summary>
         public string DocumentValues { get; set; }
 
+        /// <summary>
+        ///     E-mail program: Auto, ClassicOutlook, NewOutlook (draft file) or Mapi
+        /// </summary>
+        public string ClientType { get; set; }
+
         private void Init()
         {
             AddSignature = true;
@@ -89,6 +94,7 @@ namespace clawSoft.clawPDF.Core.Settings
             From = "";
             AttachmentFilename = "";
             DocumentValues = "";
+            ClientType = "Auto";
         }
 
         public void ReadValues(Data data, string path)
@@ -191,6 +197,16 @@ namespace clawSoft.clawPDF.Core.Settings
             {
                 DocumentValues = "";
             }
+
+            try
+            {
+                ClientType = Data.UnescapeString(data.GetValue(@"" + path + @"ClientType"));
+                if (string.IsNullOrEmpty(ClientType)) ClientType = "Auto";
+            }
+            catch
+            {
+                ClientType = "Auto";
+            }
         }
 
         public void StoreValues(Data data, string path)
@@ -206,6 +222,7 @@ namespace clawSoft.clawPDF.Core.Settings
             data.SetValue(@"" + path + @"From", Data.EscapeString(From));
             data.SetValue(@"" + path + @"AttachmentFilename", Data.EscapeString(AttachmentFilename));
             data.SetValue(@"" + path + @"DocumentValues", Data.EscapeString(DocumentValues));
+            data.SetValue(@"" + path + @"ClientType", Data.EscapeString(ClientType));
         }
 
         public EmailClient Copy()
@@ -223,6 +240,7 @@ namespace clawSoft.clawPDF.Core.Settings
             copy.From = From;
             copy.AttachmentFilename = AttachmentFilename;
             copy.DocumentValues = DocumentValues;
+            copy.ClientType = ClientType;
 
             return copy;
         }
@@ -243,6 +261,7 @@ namespace clawSoft.clawPDF.Core.Settings
             if (!From.Equals(v.From)) return false;
             if (!AttachmentFilename.Equals(v.AttachmentFilename)) return false;
             if (!DocumentValues.Equals(v.DocumentValues)) return false;
+            if (!ClientType.Equals(v.ClientType)) return false;
 
             return true;
         }
@@ -262,6 +281,7 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("From=" + From);
             sb.AppendLine("AttachmentFilename=" + AttachmentFilename);
             sb.AppendLine("DocumentValues=" + DocumentValues);
+            sb.AppendLine("ClientType=" + ClientType);
 
             return sb.ToString();
         }

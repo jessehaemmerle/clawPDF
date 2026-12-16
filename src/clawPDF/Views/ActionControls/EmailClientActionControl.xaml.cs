@@ -53,7 +53,7 @@ namespace clawSoft.clawPDF.Views.ActionControls
         private void EmailClientTestButton_OnClick(object sender, RoutedEventArgs e)
         {
             var emailClientFactory = new EmailClientFactory();
-            var emailClient = emailClientFactory.CreateEmailClient();
+            var emailClient = emailClientFactory.CreateEmailClient(EmailClientSettings.ClientType);
 
             if (emailClient == null)
             {

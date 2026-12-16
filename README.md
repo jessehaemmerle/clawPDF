@@ -86,8 +86,31 @@ Die ausführliche Dokumentation des Originalprojekts gilt weiterhin:
 
 Aus jedem Programm drucken, und Outlook öffnet sofort eine neue, fertig befüllte E-Mail mit
 dem PDF im Anhang. Gesendet wird nicht automatisch: Du prüfst die Mail und klickst selbst auf
-„Senden“. Ohne Outlook wird der Standard-Mailclient per MAPI verwendet; dort werden CC und
-BCC übernommen, der Absender jedoch nicht.
+„Senden“.
+
+**Klassisches und neues Outlook** werden beide unterstützt. clawPDF erkennt pro Benutzer
+automatisch, welches Outlook verwendet wird (Einstellung „E-Mail-Programm: Automatisch“):
+
+| | Klassisches Outlook | Neues Outlook |
+|---|---|---|
+| Weg | direkt über die Outlook-Schnittstelle (COM) | über eine Entwurfsdatei (`.eml`), die Outlook als neue Mail öffnet |
+| Empfänger, CC, BCC, Betreff, Text, Anhang | ✔ | ✔ |
+| Absender / freigegebenes Postfach | ✔ | wird übergeben; ob Outlook es übernimmt, bitte testen |
+| Outlook-Signatur | ✔ automatisch | je nach Outlook-Version, notfalls „Signatur einfügen“ |
+
+Das neue Outlook hat keine Schnittstelle mehr, über die andere Programme eine Mail
+öffnen können (laut Microsoft werden weder COM noch MAPI unterstützt). Der Weg über die
+Entwurfsdatei ist der einzige, der Anhang und Felder mitnimmt. Er hängt davon ab, dass
+die installierte Outlook-Version solche Entwürfe korrekt öffnet, was bei Microsoft
+zwischenzeitlich fehlerhaft war.
+
+* Klappt die automatische Erkennung bei jemandem nicht, kann im Profil unter
+  **E-Mail-Programm** fest „Klassisches Outlook“ oder „Neues Outlook“ gewählt werden.
+* Schlägt das klassische Outlook fehl, versucht clawPDF automatisch die Entwurfsdatei.
+* Ohne Outlook wird das Standard-Mailprogramm per MAPI verwendet; dabei werden CC und BCC
+  übernommen, der Absender nicht.
+* Bei Problemen steht die genaue Ursache im Log:
+  `Get-Content "$env:LOCALAPPDATA\clawPDF\clawPDF.log" -Tail 40`
 
 **Einmalig einrichten** (clawPDF starten → Einstellungen):
 

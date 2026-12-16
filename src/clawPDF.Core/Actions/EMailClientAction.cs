@@ -79,7 +79,8 @@ namespace clawSoft.clawPDF.Core.Actions
 
                 _logger.Info("Starting e-mail client");
 
-                var mailClient = _emailClientFactory.CreateEmailClient();
+                var mailClient = _emailClientFactory.CreateEmailClient(settings.ClientType);
+                _logger.Info("E-mail program: " + settings.ClientType + " -> " + (mailClient?.GetType().Name ?? "none"));
 
                 if (mailClient == null)
                 {

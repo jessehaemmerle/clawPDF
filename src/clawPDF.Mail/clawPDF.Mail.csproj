@@ -67,6 +67,8 @@
     <Compile Include="Attachment.cs" />
     <Compile Include="Email.cs" />
     <Compile Include="EmailClientFactory.cs" />
+    <Compile Include="EmlClient.cs" />
+    <Compile Include="FallbackEmailClient.cs" />
     <Compile Include="IEmailClient.cs" />
     <Compile Include="IEmailClientFactory.cs" />
     <Compile Include="MapiClient.cs" />
