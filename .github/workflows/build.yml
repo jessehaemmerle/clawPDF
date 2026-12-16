@@ -180,6 +180,8 @@ jobs:
           } else {
             "due=true" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
           }
+          # "gh release view" fails when the release does not exist yet - that is the expected case
+          exit 0
 
       # Code signing via SignPath (https://about.signpath.io). Configure in the repository settings:
       #   secret   SIGNPATH_API_TOKEN
