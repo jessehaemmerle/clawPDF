@@ -44,7 +44,7 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
                         throw new Exception("100");
                     }
 
-                    markstring.Append("/OutputFile (\\\\\\\\spool\\\\" + _printer.PrinterName.Replace("\\", "\\\\") +
+                    markstring.Append("/OutputFile (\\\\\\\\spool\\\\" + EscapePostScriptString(_printer.PrinterName) +
                                       ") ");
                     break;
 
@@ -57,7 +57,7 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
                         throw new Exception("101");
                     }
 
-                    markstring.Append("/OutputFile (\\\\\\\\spool\\\\" + _printer.PrinterName.Replace("\\", "\\\\") +
+                    markstring.Append("/OutputFile (\\\\\\\\spool\\\\" + EscapePostScriptString(_printer.PrinterName) +
                                       ") ");
                     break;
 
@@ -69,7 +69,9 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
 
             markstring.Append("/UserSettings ");
             markstring.Append("1 dict ");
-            markstring.Append("dup /DocumentName (" + PathSafe.GetFileName(Job.OutputFiles[0]) + ") put ");
+            // the file name is derived from the (untrusted) document title: escape it, otherwise
+            // parentheses in the title could break out of the string and inject PostScript code
+            markstring.Append("dup /DocumentName (" + EscapePostScriptString(PathSafe.GetFileName(Job.OutputFiles[0])) + ") put ");
             markstring.Append("(mswinpr2) finddevice ");
             markstring.Append("putdeviceprops ");
             markstring.Append("setdevice");
@@ -104,6 +106,22 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
         protected override string ComposeOutputFilename()
         {
             throw new NotImplementedException();
+        }
+
+        /// <summary>
+        ///     Escapes a value for use inside a PostScript string literal "( ... )"
+        /// </summary>
+        private static string EscapePostScriptString(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return "";
+
+            return value
+                .Replace("\\", "\\\\")
+                .Replace("(", "\\(")
+                .Replace(")", "\\)")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n");
         }
     }
 }

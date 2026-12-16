@@ -414,10 +414,10 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("SignReason=" + SignReason);
             sb.AppendLine("SignatureCustomPage=" + SignatureCustomPage);
             sb.AppendLine("SignaturePage=" + SignaturePage);
-            sb.AppendLine("SignaturePassword=" + SignaturePassword);
+            sb.AppendLine("SignaturePassword=" + (string.IsNullOrEmpty(SignaturePassword) ? "" : "***"));
             sb.AppendLine("TimeServerIsSecured=" + TimeServerIsSecured);
             sb.AppendLine("TimeServerLoginName=" + TimeServerLoginName);
-            sb.AppendLine("TimeServerPassword=" + TimeServerPassword);
+            sb.AppendLine("TimeServerPassword=" + (string.IsNullOrEmpty(TimeServerPassword) ? "" : "***"));
             sb.AppendLine("TimeServerUrl=" + TimeServerUrl);
 
             return sb.ToString();

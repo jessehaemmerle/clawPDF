@@ -52,7 +52,17 @@ namespace clawSoft.clawPDF.Utilities
                 sanitized.Append(c);
             }
 
-            return sanitized.ToString();
+            // Tokens like <Title> or <ClientComputer> are controlled by the print job. Don't let them
+            // navigate out of the configured folder with ".." segments.
+            var segments = sanitized.ToString().Split('\\');
+            for (var i = 0; i < segments.Length; i++)
+            {
+                var segment = segments[i].Trim();
+                if (segment.Length >= 2 && segment.Trim('.').Length == 0)
+                    segments[i] = "_";
+            }
+
+            return string.Join("\\", segments);
         }
 
         public bool IsValidFilename(string name)

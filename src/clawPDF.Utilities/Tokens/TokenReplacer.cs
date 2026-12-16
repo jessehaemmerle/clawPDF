@@ -48,6 +48,18 @@ namespace clawSoft.clawPDF.Utilities.Tokens
         /// </example>
         public string ReplaceTokens(string InputString)
         {
+            return ReplaceTokens(InputString, null);
+        }
+
+        /// <summary>
+        ///     Replaces the tokens and passes every token value through valueTransform (e.g. to escape
+        ///     untrusted values before they are used in a command line)
+        /// </summary>
+        public string ReplaceTokens(string InputString, Func<string, string> valueTransform)
+        {
+            if (valueTransform == null)
+                valueTransform = v => v;
+
             int beginOfToken, endOfToken, lastIndexOfToken; //Memorize Indexes
             var begin = false; //Flag for the beginning of a Token
 
@@ -115,16 +127,16 @@ namespace clawSoft.clawPDF.Utilities.Tokens
                             //If the format is not valid, replace the string with the non-formated value of Token
                         }
 
-                        outputString.Append(ExtractedTokenString);
+                        outputString.Append(valueTransform(ExtractedTokenString));
                     }
                     else if (
                             _tokenDict.ContainsKey(
                                 InputString.Substring(beginOfToken + 1, i - beginOfToken - 1).ToUpper()))
                     //Tokenname (without <>) is Key in the TokenDict
                     {
-                        outputString.Append(
+                        outputString.Append(valueTransform(
                             _tokenDict[InputString.Substring(beginOfToken + 1, i - beginOfToken - 1).ToUpper()]
-                                .GetValue());
+                                .GetValue()));
                     }
                     else //Tokenname (without <>) is not Key in the TokenDict
                     {

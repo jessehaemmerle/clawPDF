@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Security.Principal;
 
 namespace clawSoft.clawPDF.Utilities.Communication
 {
@@ -40,7 +41,9 @@ namespace clawSoft.clawPDF.Utilities.Communication
 
             try
             {
-                using (var pipeClient = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut))
+                // Identification only: a foreign pipe server must not be able to impersonate us
+                using (var pipeClient = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut,
+                    PipeOptions.None, TokenImpersonationLevel.Identification))
                 using (var sw = new StreamWriter(pipeClient))
                 using (var sr = new StreamReader(pipeClient))
                 {

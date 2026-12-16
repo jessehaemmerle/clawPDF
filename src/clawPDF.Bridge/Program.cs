@@ -91,17 +91,37 @@ namespace clawPDF.Bridge
                     string infFile = clp.GetArgument("INFODATAFILE");
 
                     showUsage = false;
-                    if (File.Exists(infFile))
+                    if (File.Exists(infFile) && IsRegularFile(infFile))
                     {
-                        Dictionary<string, Dictionary<string, string>> iniData = ReadIniFile(infFile);
-                        string clientComputer = iniData["0"]["ClientComputer"];
-                        if (clientComputer.ToLower() == Environment.MachineName.ToLower())
+                        // The port monitor (running as SYSTEM) passes the job's user and origin on the
+                        // command line. The .inf file lives in a directory the printing user can write to,
+                        // so its content must not decide in which user's context clawPDF is started.
+                        string username;
+                        bool isNetworkJob;
+
+                        if (clp.HasArgument("USERNAME") && clp.HasArgument("NETWORKJOB"))
                         {
-                            StartAsPrintedUser(infFile);
+                            username = clp.GetArgument("USERNAME");
+                            isNetworkJob = clp.GetArgument("NETWORKJOB") == "1";
                         }
                         else
                         {
+                            // legacy port monitor: fall back to the .inf file
+                            Dictionary<string, Dictionary<string, string>> iniData = ReadIniFile(infFile);
+                            username = iniData["0"]["Username"];
+                            isNetworkJob = !string.Equals(iniData["0"]["ClientComputer"], Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+                        }
+
+                        if (!IsValidUserName(username))
+                            throw new ArgumentException("Invalid user name in print job");
+
+                        if (isNetworkJob)
+                        {
                             StartAsNetworkPrinter(infFile);
+                        }
+                        else
+                        {
+                            StartAsPrintedUser(infFile, username);
                         }
                     }
                     Environment.Exit(0);
@@ -206,16 +226,20 @@ namespace clawPDF.Bridge
                 if (trimmedLine.StartsWith("[") && trimmedLine.EndsWith("]"))
                 {
                     currentSection = trimmedLine.Substring(1, trimmedLine.Length - 2);
-                    iniData[currentSection] = new Dictionary<string, string>();
+                    if (!iniData.ContainsKey(currentSection))
+                        iniData[currentSection] = new Dictionary<string, string>();
                 }
                 else if (!string.IsNullOrEmpty(trimmedLine) && !trimmedLine.StartsWith(";"))
                 {
                     int equalsIndex = trimmedLine.IndexOf('=');
-                    if (equalsIndex >= 0)
+                    if (equalsIndex >= 0 && iniData.ContainsKey(currentSection))
                     {
                         string key = trimmedLine.Substring(0, equalsIndex).Trim();
                         string value = trimmedLine.Substring(equalsIndex + 1).Trim();
-                        iniData[currentSection][key] = value;
+                        // first occurrence wins (same semantics as GetPrivateProfileString), so values
+                        // written later (e.g. the document title) can't override earlier keys
+                        if (!iniData[currentSection].ContainsKey(key))
+                            iniData[currentSection][key] = value;
                     }
                 }
             }
@@ -223,10 +247,28 @@ namespace clawPDF.Bridge
             return iniData;
         }
 
-        private static void StartAsPrintedUser(string infFile)
+        private static bool IsValidUserName(string username)
         {
-            Dictionary<string, Dictionary<string, string>> iniData = ReadIniFile(infFile);
-            string username = iniData["0"]["Username"];
+            if (string.IsNullOrEmpty(username) || username.Length > 64 || username == "." || username == "..")
+                return false;
+
+            foreach (char c in username)
+            {
+                if (c < 0x20 || "\\/:*?\"<>|".IndexOf(c) >= 0)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsRegularFile(string path)
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            return (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0;
+        }
+
+        private static void StartAsPrintedUser(string infFile, string username)
+        {
             StartProcessAsUser(username, Path.GetDirectoryName(Application.ExecutablePath) + @"\" + "clawPDF.exe", Path.GetDirectoryName(Application.ExecutablePath) + @"\" + "clawPDF.exe" + " /INFODATAFILE=" + "\"" + infFile + "\"", Path.GetDirectoryName(Application.ExecutablePath), true);
         }
 
@@ -252,7 +294,11 @@ namespace clawPDF.Bridge
                 infFileSecurity.AddAccessRule(infRule);
                 infFileInfo.SetAccessControl(infFileSecurity);
 
-                FileInfo psFileInfo = new FileInfo(infFile.Replace(".inf", ".ps"));
+                string psFile = Path.ChangeExtension(infFile, ".ps");
+                if (!IsRegularFile(infFile) || !File.Exists(psFile) || !IsRegularFile(psFile))
+                    return;
+
+                FileInfo psFileInfo = new FileInfo(psFile);
 
                 FileSecurity psFileSecurity = psFileInfo.GetAccessControl();
                 FileSystemAccessRule psRule = new FileSystemAccessRule(

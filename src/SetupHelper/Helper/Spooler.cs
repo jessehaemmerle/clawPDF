@@ -7,7 +7,7 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
         public static void stop()
         {
             ProcessStartInfo processStartInfo = new ProcessStartInfo();
-            processStartInfo.FileName = "net.exe";
+            processStartInfo.FileName = System.IO.Path.Combine(System.Environment.SystemDirectory, "net.exe");
             processStartInfo.Arguments = "stop spooler";
             processStartInfo.RedirectStandardOutput = true;
             processStartInfo.RedirectStandardError = true;
@@ -20,7 +20,7 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
         public static void start()
         {
             ProcessStartInfo processStartInfo = new ProcessStartInfo();
-            processStartInfo.FileName = "net.exe";
+            processStartInfo.FileName = System.IO.Path.Combine(System.Environment.SystemDirectory, "net.exe");
             processStartInfo.Arguments = "start spooler";
             processStartInfo.RedirectStandardOutput = true;
             processStartInfo.RedirectStandardError = true;

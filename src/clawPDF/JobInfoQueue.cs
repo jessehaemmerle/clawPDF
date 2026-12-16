@@ -262,6 +262,20 @@ namespace clawSoft.clawPDF
                 _instance = new JobInfoQueue();
         }
 
+        private bool IsInSpoolFolder(string file)
+        {
+            try
+            {
+                var spoolFolder = Path.GetFullPath(SpoolFolder).TrimEnd(Path.DirectorySeparatorChar) +
+                                  Path.DirectorySeparatorChar;
+                return Path.GetFullPath(file).StartsWith(spoolFolder, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         private void pipeServer_OnNewMessage(object sender, MessageEventArgs e)
         {
             _logger.Debug("New Message received: " + e.Message);
@@ -271,7 +285,11 @@ namespace clawSoft.clawPDF
                 try
                 {
                     _logger.Debug("NewJob found: " + file);
-                    if (File.Exists(file))
+                    if (!IsInSpoolFolder(file))
+                    {
+                        _logger.Warn("Rejected job file outside of the spool folder: " + file);
+                    }
+                    else if (File.Exists(file))
                     {
                         _logger.Trace("The given file exists");
                         var jobInfo = new JobInfo(file, SettingsHelper.Settings.ApplicationSettings.TitleReplacement);

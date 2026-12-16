@@ -174,7 +174,7 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("Directory=" + Directory);
             sb.AppendLine("Enabled=" + Enabled);
             sb.AppendLine("EnsureUniqueFilenames=" + EnsureUniqueFilenames);
-            sb.AppendLine("Password=" + Password);
+            sb.AppendLine("Password=" + (string.IsNullOrEmpty(Password) ? "" : "***"));
             sb.AppendLine("Server=" + Server);
             sb.AppendLine("UserName=" + UserName);
 

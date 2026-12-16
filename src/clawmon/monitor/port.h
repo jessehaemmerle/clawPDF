@@ -57,13 +57,14 @@ public:
 	HANDLE get_token_for_user(LPCTSTR pUsername);
 	void WriteToIniFile(LPCWSTR section, LPCWSTR key, LPCWSTR value, LPCTSTR path);
 	wchar_t* convertCharArrayToLPCWSTR(const char* charArray);
-	void WriteControlFile();
+	BOOL WriteControlFile();
 	char* CTime();
 	void GenerateGuid();
 	void SetInfPath();
 	void SetPsPath();
 	void SetFileName();
 	void SetHomeDirectory(HANDLE hToken);
+	BOOL IsSpoolDirectoryTrusted();
 
 public:
 	LPCWSTR PortName() const { return m_szPortName; }
@@ -145,6 +146,8 @@ private:
 	BOOL m_bLogonInvalidated;
 	WCHAR infpath[MAX_PATH + 1];
 	WCHAR pspath[MAX_PATH + 1];
+	BOOL m_bSpoolInUserProfile; //spool files live in the printing user's profile
+	BOOL m_bNetworkJob;         //job was submitted from another computer
 };
 
 #endif

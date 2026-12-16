@@ -24,11 +24,76 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "port.h"
 #include "log.h"
 #include <string>
+#include <vector>
 #include <Shlobj.h>
+#include <aclapi.h>
 #include <limits.h>
 #include "..\common\autoclean.h"
 #include "..\common\defs.h"
 #include "..\common\monutils.h"
+
+//-------------------------------------------------------------------------------------
+//The user name and computer name of a print job are supplied by the (possibly remote)
+//client. They are used to build file system paths and are written into the job's
+//.inf control file, so they must never be trusted blindly.
+static BOOL IsSafePathComponent(LPCWSTR szValue)
+{
+	if (!szValue || !*szValue)
+		return FALSE;
+
+	size_t len = wcslen(szValue);
+	if (len > 64)
+		return FALSE;
+
+	if (wcscmp(szValue, L".") == 0 || wcscmp(szValue, L"..") == 0)
+		return FALSE;
+
+	for (LPCWSTR p = szValue; *p; ++p)
+	{
+		if (*p < 0x20 || wcschr(L"\\/:*?\"<>|", *p) != NULL)
+			return FALSE;
+	}
+
+	return TRUE;
+}
+
+//-------------------------------------------------------------------------------------
+//Values written with WritePrivateProfileString must not contain line breaks, otherwise
+//a value (e.g. the document title) could inject additional keys or sections.
+static std::wstring SanitizeIniValue(LPCWSTR szValue)
+{
+	std::wstring result = szValue ? szValue : L"";
+	for (size_t i = 0; i < result.size(); ++i)
+	{
+		if (result[i] == L'\r' || result[i] == L'\n' || result[i] == L'\0')
+			result[i] = L' ';
+	}
+	return result;
+}
+
+//-------------------------------------------------------------------------------------
+//A directory is trusted if it is a real directory (no junction / symbolic link) that is
+//owned by SYSTEM or the Administrators group, i.e. it was not planted by a normal user.
+static BOOL IsTrustedDirectory(LPCWSTR szPath)
+{
+	DWORD dwAttr = GetFileAttributesW(szPath);
+	if (dwAttr == INVALID_FILE_ATTRIBUTES ||
+		(dwAttr & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+		(dwAttr & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+		return FALSE;
+
+	PSID pOwner = NULL;
+	PSECURITY_DESCRIPTOR pSD = NULL;
+	if (GetNamedSecurityInfoW((LPWSTR)szPath, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+		&pOwner, NULL, NULL, NULL, &pSD) != ERROR_SUCCESS)
+		return FALSE;
+
+	BOOL bTrusted = pOwner != NULL &&
+		(IsWellKnownSid(pOwner, WinLocalSystemSid) || IsWellKnownSid(pOwner, WinBuiltinAdministratorsSid));
+
+	LocalFree(pSD);
+	return bTrusted;
+}
 
 //-------------------------------------------------------------------------------------
 static BOOL EnablePrivilege(
@@ -132,6 +197,10 @@ void CPort::Initialize()
 	m_hToken = NULL;
 	m_bRestrictedToken = FALSE;
 	m_bLogonInvalidated = TRUE;
+	m_bSpoolInUserProfile = FALSE;
+	m_bNetworkJob = FALSE;
+	*infpath = L'\0';
+	*pspath = L'\0';
 }
 
 //-------------------------------------------------------------------------------------
@@ -398,14 +467,45 @@ DWORD CPort::CreateOutputFile()
 	WCHAR szSearchPath[MAX_PATH + 1];
 	wcscpy_s(szSearchPath, LENGTHOF(szSearchPath), m_szFileName);
 
+	/*the user name is supplied by the (possibly remote) client and becomes part of the
+	spool path and of the command line, reject anything that is not a plain name*/
+	if (!IsSafePathComponent(UserName()))
+	{
+		g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::CreateOutputFile: rejected job with invalid user name");
+		return ERROR_INVALID_PARAMETER;
+	}
+
+	/*determine the spool directory - this has to be done as SYSTEM, because the
+	processes of the printing user have to be enumerated*/
+	HANDLE hUserToken = get_token_for_user(UserName());
+	SetHomeDirectory(hUserToken);
+
 	if (m_hToken)
 	{
 		if (!ImpersonateLoggedOnUser(m_hToken))
 		{
 			DWORD dwErr = GetLastError();
 			g_pLog->Log(LOGLEVEL_ERRORS, L"CPort::CreateOutputFile: ImpersonateLoggedOnUser failed (%i)", dwErr);
+			if (hUserToken)
+				CloseHandle(hUserToken);
 			return dwErr;
 		}
+	}
+
+	/*the spool directory inside the user's profile is writable by the user: create
+	directories and files with the user's rights, so that a junction or symbolic link
+	planted there can't redirect file operations performed as SYSTEM*/
+	BOOL bImpersonatingJobUser = FALSE;
+	if (!m_hToken && m_bSpoolInUserProfile)
+	{
+		if (!ImpersonateLoggedOnUser(hUserToken))
+		{
+			DWORD dwErr = GetLastError();
+			g_pLog->Log(LOGLEVEL_ERRORS, L"CPort::CreateOutputFile: ImpersonateLoggedOnUser (job user) failed (%i)", dwErr);
+			CloseHandle(hUserToken);
+			return dwErr;
+		}
+		bImpersonatingJobUser = TRUE;
 	}
 
 	DWORD dwRet = ERROR_SUCCESS;
@@ -430,11 +530,6 @@ DWORD CPort::CreateOutputFile()
 		wcscat_s(m_szFileName, LENGTHOF(m_szFileName), szFileName);
 		wcscat_s(szSearchPath, LENGTHOF(szSearchPath), szSearchName);
 
-		LPWSTR username = (LPWSTR)(LPCWSTR)UserName();
-		HANDLE utoken = get_token_for_user(username);
-
-		SetHomeDirectory(utoken);
-
 		/*check if parent directory exists*/
 		//GetFileParent(m_szFileName, m_szParent, LENGTHOF(m_szParent));
 
@@ -449,7 +544,23 @@ DWORD CPort::CreateOutputFile()
 		if (!m_bOverwrite && FilePatternExists(szSearchPath))
 			continue;
 
-		CreateOutputPath();
+		DWORD dwPathRet = CreateOutputPath();
+		if (dwPathRet != ERROR_SUCCESS)
+		{
+			g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::CreateOutputFile: can't create spool directory (%i)", dwPathRet);
+			dwRet = dwPathRet;
+			goto cleanup;
+		}
+
+		/*spool directories outside of the user's profile (e.g. %SystemRoot%\\Temp) can be
+		pre-created by any local user: make sure we don't write into a planted directory*/
+		if (!m_hToken && !m_bSpoolInUserProfile && !IsSpoolDirectoryTrusted())
+		{
+			g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::CreateOutputFile: spool directory %s is not trusted (reparse point or wrong owner)", m_szOutputPath);
+			dwRet = ERROR_ACCESS_DENIED;
+			goto cleanup;
+		}
+
 		GenerateGuid();
 		SetFileName();
 		SetInfPath();
@@ -506,12 +617,6 @@ DWORD CPort::CreateOutputFile()
 
 			//			if (!BuildCommandLine())
 			//				return ERROR_CAN_NOT_COMPLETE;
-
-			LPWSTR username = (LPWSTR)(LPCWSTR)UserName();
-			HANDLE utoken = get_token_for_user(username);
-
-			static void* environment = NULL;
-			CreateEnvironmentBlock(&environment, utoken, FALSE);
 
 			//create child process - give up in case of failure since we need to write to process
 			BOOL bRes;
@@ -593,8 +698,11 @@ DWORD CPort::CreateOutputFile()
 	dwRet = ERROR_FILE_EXISTS;
 
 cleanup:
-	if (m_hToken)
+	if (m_hToken || bImpersonatingJobUser)
 		RevertToSelf();
+
+	if (hUserToken)
+		CloseHandle(hUserToken);
 
 	return dwRet;
 }
@@ -726,22 +834,50 @@ BOOL CPort::EndJob()
 		ZeroMemory(&si, sizeof(si));
 		si.cb = sizeof(si);
 
-		LPWSTR username = (LPWSTR)(LPCWSTR)UserName();
-		HANDLE utoken = get_token_for_user(username);
+		BOOL bControlFileWritten = FALSE;
 
-		static void* environment = NULL;
-		CreateEnvironmentBlock(&environment, utoken, FALSE);
+		if (!IsSafePathComponent(UserName()))
+		{
+			g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::EndJob: rejected job with invalid user name");
+		}
+		else if (m_bSpoolInUserProfile)
+		{
+			//the control file lives in the user's profile: write it with the user's rights
+			HANDLE hUserToken = get_token_for_user(UserName());
+			if (hUserToken && ImpersonateLoggedOnUser(hUserToken))
+			{
+				bControlFileWritten = WriteControlFile();
+				RevertToSelf();
+			}
+			else
+				g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::EndJob: can't impersonate job user (%i)", GetLastError());
 
-		WriteControlFile();
+			if (hUserToken)
+				CloseHandle(hUserToken);
+		}
+		else
+			bControlFileWritten = WriteControlFile();
 
-		wchar_t t1UserCommand[MAX_PATH];
-		wcscpy_s(t1UserCommand, MAX_PATH, m_pUserCommand->Value());
-		wcscat_s(t1UserCommand, MAX_PATH, L" /INFODATAFILE=\"");
-		wcscat_s(t1UserCommand, MAX_PATH, infpath);
-		wcscat_s(t1UserCommand, MAX_PATH, L"\"");
+		if (bControlFileWritten)
+		{
+			//the job's identity is passed on the command line (which only SYSTEM controls),
+			//the .inf file may be modified by the printing user and must not be trusted for it
+			std::wstring cmdLine = m_pUserCommand->Value();
+			cmdLine += L" /INFODATAFILE=\"";
+			cmdLine += infpath;
+			cmdLine += L"\" /USERNAME=\"";
+			cmdLine += UserName();
+			cmdLine += m_bNetworkJob ? L"\" /NETWORKJOB=1" : L"\" /NETWORKJOB=0";
 
-		CreateProcessW(NULL, t1UserCommand, NULL, NULL,
-			FALSE, 0, NULL, (*m_szExecPath) ? m_szExecPath : NULL, &si, &m_procInfo);
+			std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
+			cmdBuf.push_back(L'\0');
+
+			if (!CreateProcessW(NULL, &cmdBuf[0], NULL, NULL,
+				FALSE, 0, NULL, (*m_szExecPath) ? m_szExecPath : NULL, &si, &m_procInfo))
+				g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::EndJob: CreateProcessW failed (%i)", GetLastError());
+		}
+		else
+			g_pLog->Log(LOGLEVEL_ERRORS, this, L"CPort::EndJob: can't write control file %s", infpath);
 	}
 
 	//maybe wait and close handles to child process
@@ -785,7 +921,7 @@ void CPort::SetConfig(LPPORTCONFIG pConfig)
 //-------------------------------------------------------------------------------------
 LPCWSTR CPort::UserName() const
 {
-	return m_pJobInfo1
+	return (m_pJobInfo1 && m_pJobInfo1->pUserName)
 		? m_pJobInfo1->pUserName
 		: (LPWSTR)L"";
 }
@@ -793,8 +929,7 @@ LPCWSTR CPort::UserName() const
 //-------------------------------------------------------------------------------------
 DWORD CPort::TotalPages() const
 {
-	m_pJobInfo1 ? m_pJobInfo1->TotalPages : 1;
-	if (m_pJobInfo1->TotalPages == 0)
+	if (!m_pJobInfo1 || m_pJobInfo1->TotalPages == 0)
 	{
 		return 1;
 	}
@@ -807,7 +942,7 @@ DWORD CPort::TotalPages() const
 //-------------------------------------------------------------------------------------
 DWORD CPort::TotalCopies() const
 {
-	return m_pJobInfo2
+	return (m_pJobInfo2 && m_pJobInfo2->pDevMode)
 		? m_pJobInfo2->pDevMode->dmCopies
 		: 0;
 }
@@ -815,7 +950,7 @@ DWORD CPort::TotalCopies() const
 //-------------------------------------------------------------------------------------
 LPCWSTR CPort::ComputerName() const
 {
-	if (m_pJobInfo1)
+	if (m_pJobInfo1 && m_pJobInfo1->pMachineName)
 	{
 		//strip backslashes off
 		LPWSTR pBuf = m_pJobInfo1->pMachineName;
@@ -832,7 +967,7 @@ LPCWSTR CPort::ComputerName() const
 //-------------------------------------------------------------------------------------
 LPWSTR CPort::JobTitle() const
 {
-	return m_pJobInfo1
+	return (m_pJobInfo1 && m_pJobInfo1->pDocument)
 		? m_pJobInfo1->pDocument
 		: (LPWSTR)L"";
 }
@@ -1171,29 +1306,32 @@ void CPort::SetPsPath()
 	wcsncpy_s(m_szFileName, 261, pspath, _TRUNCATE);
 }
 
-void CPort::WriteControlFile()
+BOOL CPort::WriteControlFile()
 {
 	WORD wBOM = 0xFEFF;
 	DWORD NumberOfBytesWritten;
+	//CREATE_NEW: never write into a file that somebody else has placed there
 	HANDLE hFile = ::CreateFile(infpath, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+		return FALSE;
 	WriteFile(hFile, &wBOM, sizeof(WORD), &NumberOfBytesWritten, NULL);
 	CloseHandle(hFile);
 
 	WriteToIniFile(_T("0"), _T("SessionId"), _T("1"), infpath);
 	WriteToIniFile(_T("0"), _T("WinStation"), _T("Console"), infpath);
-	WriteToIniFile(_T("0"), _T("Username"), UserName(), infpath);
-	WriteToIniFile(_T("0"), _T("ClientComputer"), ComputerName(), infpath);
+	WriteToIniFile(_T("0"), _T("Username"), SanitizeIniValue(UserName()).c_str(), infpath);
+	WriteToIniFile(_T("0"), _T("ClientComputer"), SanitizeIniValue(ComputerName()).c_str(), infpath);
 
 	WCHAR ps[261];
 	wcsncpy_s(ps, 261, m_nszFileName, _TRUNCATE);
 	wcsncat_s(ps, 261, L".ps", _TRUNCATE);
 	WriteToIniFile(_T("0"), _T("SpoolFileName"), ps, infpath);
-	WriteToIniFile(_T("0"), _T("PrinterName"), m_szPrinterName, infpath);
+	WriteToIniFile(_T("0"), _T("PrinterName"), SanitizeIniValue(m_szPrinterName).c_str(), infpath);
 
 	wchar_t bJobId[100];
 	_itow_s(JobId(), bJobId, 10);
 	WriteToIniFile(_T("0"), _T("JobId"), bJobId, infpath);
-	WriteToIniFile(_T("0"), _T("DocumentTitle"), JobTitle(), infpath);
+	WriteToIniFile(_T("0"), _T("DocumentTitle"), SanitizeIniValue(JobTitle()).c_str(), infpath);
 
 	wchar_t bTotalPages[10];
 	_itow_s(TotalPages(), bTotalPages, 10);
@@ -1205,6 +1343,8 @@ void CPort::WriteControlFile()
 
 	WriteToIniFile(_T("0"), _T("Typ"), _T("ps"), infpath);
 	WriteToIniFile(_T("0"), _T("JobCounter"), _T("0"), infpath);
+
+	return TRUE;
 }
 
 void CPort::SetHomeDirectory(HANDLE hToken)
@@ -1218,14 +1358,19 @@ void CPort::SetHomeDirectory(HANDLE hToken)
 		*p = towlower(*p);
 	}
 
+	m_bSpoolInUserProfile = FALSE;
+
+	//the client computer name can be longer than MAX_COMPUTERNAME_LENGTH (and is
+	//controlled by the client): copy it with truncation instead of crashing the spooler
 	wchar_t jobhostname[256];
-	wcscpy_s(jobhostname, MAX_COMPUTERNAME_LENGTH + 1, ComputerName());
+	wcsncpy_s(jobhostname, LENGTHOF(jobhostname), ComputerName(), _TRUNCATE);
 	for (wchar_t* p = jobhostname; *p; ++p)
 	{
 		*p = towlower(*p);
 	}
 
 	int result = wcscmp(jobhostname, hostname);
+	m_bNetworkJob = (result != 0);
 
 	if (result == 0)
 	{
@@ -1239,6 +1384,7 @@ void CPort::SetHomeDirectory(HANDLE hToken)
 			wcsncat_s(szTempDir, MAX_PATH, L"\\AppData\\Local\\Temp\\clawPDF\\Spool", _TRUNCATE);
 			wcsncpy_s(m_szOutputPath, MAX_PATH, szTempDir, _TRUNCATE);
 			wcsncpy_s(m_nszOutputPath, MAX_PATH, szTempDir, _TRUNCATE);
+			m_bSpoolInUserProfile = (hToken != NULL);
 			g_pLog->Log(LOGLEVEL_ALL, L" TempDirectory:         %s", szTempDir);
 		}
 		else
@@ -1270,4 +1416,27 @@ void CPort::SetHomeDirectory(HANDLE hToken)
 		wcsncpy_s(m_nszOutputPath, MAX_PATH, szTempDir, _TRUNCATE);
 		g_pLog->Log(LOGLEVEL_ALL, L" TempDirectory:         %s", szTempDir);
 	}
+}
+//-------------------------------------------------------------------------------------
+//Checks the spool directory and its parent (e.g. %SystemRoot%\Temp\clawPDF_<user>\Spool)
+//when the files are written as SYSTEM outside of the user's profile.
+BOOL CPort::IsSpoolDirectoryTrusted()
+{
+	WCHAR szDir[MAX_PATH + 1];
+	WCHAR szParent[MAX_PATH + 1];
+
+	wcsncpy_s(szDir, LENGTHOF(szDir), m_szOutputPath, _TRUNCATE);
+	size_t len = wcslen(szDir);
+	while (len > 3 && ISSLASH(szDir[len - 1]))
+		szDir[--len] = L'\0';
+
+	if (len <= 3 || !IsTrustedDirectory(szDir))
+		return FALSE;
+
+	GetFileParent(szDir, szParent, LENGTHOF(szParent));
+	len = wcslen(szParent);
+	while (len > 3 && ISSLASH(szParent[len - 1]))
+		szParent[--len] = L'\0';
+
+	return len > 3 && IsTrustedDirectory(szParent);
 }

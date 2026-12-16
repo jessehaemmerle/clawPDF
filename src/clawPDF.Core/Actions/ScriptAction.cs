@@ -126,11 +126,26 @@ namespace clawSoft.clawPDF.Core.Actions
             return composedPath;
         }
 
+        internal static string EscapeScriptArgumentValue(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return value;
+
+            var sb = new StringBuilder(value.Length);
+            foreach (var c in value)
+                sb.Append("\"&|<>^\r\n".IndexOf(c) >= 0 ? '_' : c);
+
+            // a trailing backslash would escape the closing quote of a quoted argument
+            return sb.ToString().TrimEnd('\\');
+        }
+
         public static string ComposeScriptParameters(string parameterString, IList<string> outputFiles,
             TokenReplacer tokenReplacer)
         {
             var composedParameters = new StringBuilder();
-            composedParameters.Append(tokenReplacer.ReplaceTokens(parameterString) + " ");
+            // token values (document title, author, computer name, ...) are controlled by whoever printed
+            // the document: they must not be able to break out of quotes or inject shell commands
+            composedParameters.Append(tokenReplacer.ReplaceTokens(parameterString, EscapeScriptArgumentValue) + " ");
 
             composedParameters.Append(string.Join(" ", outputFiles.Select(s => "\"" + Path.GetFullPath(s) + "\"")));
 

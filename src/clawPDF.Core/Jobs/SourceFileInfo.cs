@@ -74,6 +74,26 @@ namespace clawSoft.clawPDF.Core.Jobs
         /// <param name="data">Data set to use</param>
         /// <param name="section">Name of the section to process</param>
         /// <returns>A filled SourceFileInfo or null, if the data is invalid (i.e. no filename)</returns>
+        private static bool IsInSpoolTree(string infFilename, string filename)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(filename))
+                    return false;
+
+                // job folders are siblings below the spool folder (merged jobs reference files of other jobs)
+                var infDirectory = Path.GetDirectoryName(Path.GetFullPath(infFilename));
+                var spoolRoot = Path.GetDirectoryName(infDirectory) ?? infDirectory;
+                spoolRoot = spoolRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+                return Path.GetFullPath(filename).StartsWith(spoolRoot, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         internal static SourceFileInfo ReadSourceFileInfo(string infFilename, Data data, string section)
         {
             if (infFilename == null)
@@ -93,6 +113,11 @@ namespace clawSoft.clawPDF.Core.Jobs
 
             if (!Path.IsPathRooted(sfi.Filename))
                 sfi.Filename = Path.Combine(Path.GetDirectoryName(infFilename) ?? "", sfi.Filename);
+
+            // The spool file is read, moved and finally deleted. Never accept a file outside of the
+            // spool directory tree, even if the .inf file was tampered with.
+            if (!IsInSpoolTree(infFilename, sfi.Filename))
+                return null;
 
             sfi.PrinterName = data.GetValue(section + "PrinterName");
 

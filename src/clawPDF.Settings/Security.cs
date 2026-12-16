@@ -132,7 +132,7 @@ namespace clawSoft.clawPDF.Core.Settings
             AllowToEditTheDocument = true;
             AllowToFillForms = true;
             Enabled = false;
-            EncryptionLevel = EncryptionLevel.Rc128Bit;
+            EncryptionLevel = EncryptionLevel.Aes256Bit;
             OwnerPassword = "";
             RequireUserPassword = false;
             RestrictPrintingToLowQuality = true;
@@ -220,7 +220,7 @@ namespace clawSoft.clawPDF.Core.Settings
             }
             catch
             {
-                EncryptionLevel = EncryptionLevel.Rc128Bit;
+                EncryptionLevel = EncryptionLevel.Aes256Bit;
             }
 
             _ownerPassword = data.GetValue(@"" + path + @"OwnerPassword");
@@ -318,10 +318,10 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("AllowToFillForms=" + AllowToFillForms);
             sb.AppendLine("Enabled=" + Enabled);
             sb.AppendLine("EncryptionLevel=" + EncryptionLevel);
-            sb.AppendLine("OwnerPassword=" + OwnerPassword);
+            sb.AppendLine("OwnerPassword=" + (string.IsNullOrEmpty(OwnerPassword) ? "" : "***"));
             sb.AppendLine("RequireUserPassword=" + RequireUserPassword);
             sb.AppendLine("RestrictPrintingToLowQuality=" + RestrictPrintingToLowQuality);
-            sb.AppendLine("UserPassword=" + UserPassword);
+            sb.AppendLine("UserPassword=" + (string.IsNullOrEmpty(UserPassword) ? "" : "***"));
 
             return sb.ToString();
         }

@@ -74,6 +74,8 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
             IList<string> parameters = new List<string>();
 
             parameters.Add("gs");
+            // SAFER is the default since Ghostscript 9.50, state it explicitly so it can't be lost
+            parameters.Add("-dSAFER");
             parameters.Add("-sFONTPATH=" + OsHelper.WindowsFontsFolder + ";" + Directory.GetCurrentDirectory() + @"\fonts");
 
             parameters.Add("-dNOPAUSE");
@@ -91,7 +93,17 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
             {
                 var args = FileUtil.Instance.CommandLineToArgs(Job.Profile.Ghostscript.AdditionalGsParameters);
                 foreach (var s in args)
+                {
+                    // the conversion processes untrusted PostScript (e.g. from network clients):
+                    // never allow the SAFER sandbox to be switched off
+                    if (IsUnsafeGhostscriptParameter(s))
+                    {
+                        Logger.Warn("Ignored unsafe Ghostscript parameter: " + s);
+                        continue;
+                    }
+
                     parameters.Add(s);
+                }
             }
 
             //Dictonary-Parameters must be the last Parameters
@@ -231,6 +243,17 @@ namespace clawSoft.clawPDF.Core.Ghostscript.OutputDevices
         {
             return font.Replace(" ", "");
         }*/
+
+        private static bool IsUnsafeGhostscriptParameter(string parameter)
+        {
+            if (string.IsNullOrEmpty(parameter))
+                return false;
+
+            var p = parameter.Trim();
+            return p.StartsWith("-dNOSAFER", StringComparison.OrdinalIgnoreCase)
+                   || p.StartsWith("-dDELAYSAFER", StringComparison.OrdinalIgnoreCase)
+                   || p.StartsWith("-dSAFER=false", StringComparison.OrdinalIgnoreCase);
+        }
 
         protected string EncodeGhostscriptParametersOctal(string String)
         {

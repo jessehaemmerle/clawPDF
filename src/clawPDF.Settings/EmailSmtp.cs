@@ -110,7 +110,7 @@ namespace clawSoft.clawPDF.Core.Settings
             Recipients = "";
             SameTextAsClientMail = false;
             Server = "";
-            Ssl = false;
+            Ssl = true;
             Subject = "";
             UserName = "";
         }
@@ -196,7 +196,7 @@ namespace clawSoft.clawPDF.Core.Settings
             }
             catch
             {
-                Ssl = false;
+                Ssl = true;
             }
 
             try
@@ -283,7 +283,7 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("Address=" + Address);
             sb.AppendLine("Content=" + Content);
             sb.AppendLine("Enabled=" + Enabled);
-            sb.AppendLine("Password=" + Password);
+            sb.AppendLine("Password=" + (string.IsNullOrEmpty(Password) ? "" : "***"));
             sb.AppendLine("Port=" + Port);
             sb.AppendLine("Recipients=" + Recipients);
             sb.AppendLine("SameTextAsClientMail=" + SameTextAsClientMail);

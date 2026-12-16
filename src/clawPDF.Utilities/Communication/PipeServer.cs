@@ -58,11 +58,11 @@ namespace clawSoft.clawPDF.Utilities.Communication
 
         private void ClaimMutex()
         {
-            // Grant access to everyone
-            var allowEveryoneRule = new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null),
-                MutexRights.FullControl, AccessControlType.Allow);
+            // Only the current user may use (or squat) this mutex
+            var currentUser = WindowsIdentity.GetCurrent().User;
             var securitySettings = new MutexSecurity();
-            securitySettings.AddAccessRule(allowEveryoneRule);
+            securitySettings.AddAccessRule(new MutexAccessRule(currentUser, MutexRights.FullControl,
+                AccessControlType.Allow));
 
             bool createdNew;
 
@@ -71,7 +71,9 @@ namespace clawSoft.clawPDF.Utilities.Communication
 
         private static string ComposeMutexName(string pipeName)
         {
-            return "Global\\" + pipeName;
+            // the pipe name already contains the session id, a session-local mutex is sufficient
+            // and can't be created in advance by users of other sessions
+            return "Local\\" + pipeName;
         }
 
         /// <summary>
@@ -192,10 +194,13 @@ namespace clawSoft.clawPDF.Utilities.Communication
         {
             try
             {
+                // The pipe accepts commands (e.g. "NewJob|<file>"), so only the user that owns this
+                // clawPDF instance may connect. Remote (network) clients are always denied.
                 var pipeSecurity = new PipeSecurity();
-                var sid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
-                var par = new PipeAccessRule(sid, PipeAccessRights.ReadWrite, AccessControlType.Allow);
-                pipeSecurity.AddAccessRule(par);
+                pipeSecurity.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,
+                    PipeAccessRights.FullControl, AccessControlType.Allow));
+                pipeSecurity.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+                    PipeAccessRights.FullControl, AccessControlType.Deny));
 
                 using (
                     var pipeServer = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1,
