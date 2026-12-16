@@ -107,6 +107,7 @@ jobs:
             -ext WixToolset.UI.wixext -ext WixToolset.Netfx.wixext `
             -o "dist\clawPDF_$($env:VERSION)_setup.msi"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item dist\*.wixpdb
           Get-ChildItem dist -File | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content dist\SHA256SUMS.txt
