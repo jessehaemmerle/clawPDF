@@ -56,10 +56,16 @@ namespace clawSoft.clawPDF.Shared.Views.ActionControls
                         "NoStationery", "(none - use the background file)")
                 }
             };
+            options.Add(new StationeryOption
+            {
+                Value = StationeryLibrary.AutomaticByRules,
+                Name = TranslationHelper.Instance.TranslatorInstance.GetTranslation("BackgroundSettings",
+                    "StationeryAutomatic", "Automatic (rules in Regeln.txt)")
+            });
             var names = StationeryLibrary.GetNames();
             options.AddRange(names.Select(n => new StationeryOption { Value = n, Name = n }));
 
-            if (current != "" && !names.Contains(current))
+            if (current != "" && current != StationeryLibrary.AutomaticByRules && !names.Contains(current))
                 options.Add(new StationeryOption
                 {
                     Value = current,

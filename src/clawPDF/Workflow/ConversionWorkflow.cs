@@ -163,6 +163,8 @@ namespace clawSoft.clawPDF.Workflow
                 Job.Profile = Job.Profile.Copy();
                 if (!StationeryLibrary.ApplyTo(Job.Profile))
                     Logger.Error("The paper \"" + Job.Profile.BackgroundPage.Stationery + "\" could not be resolved");
+                else if (Job.Profile.BackgroundPage.Stationery == StationeryLibrary.AutomaticByRules)
+                    Logger.Info("Paper is chosen automatically by the rules of the paper library");
                 else
                     Logger.Info("Paper \"" + Job.Profile.BackgroundPage.Stationery + "\": " + Job.Profile.BackgroundPage.File);
             }

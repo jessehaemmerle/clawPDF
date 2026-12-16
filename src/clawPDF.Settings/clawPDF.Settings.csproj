@@ -73,6 +73,7 @@
     <Compile Include="AutoSave.cs" />
     <Compile Include="BackgroundPage.cs" />
     <Compile Include="StationeryLibrary.cs" />
+    <Compile Include="StationeryRules.cs" />
     <Compile Include="CompressColorAndGray.cs" />
     <Compile Include="CompressMonochrome.cs" />
     <Compile Include="ConversionProfile.cs" />

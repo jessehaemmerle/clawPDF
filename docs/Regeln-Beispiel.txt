@@ -1,0 +1,17 @@
+# Regeln für die automatische Papierwahl von clawPDF
+# Diese Datei als "Regeln.txt" in den Vorlagenordner (Papier-Bibliothek) legen.
+#
+# Je Zeile:  Papiername = Suchmuster
+#   Papiername  = Dateiname einer PDF im Vorlagenordner, ohne ".pdf"
+#   Suchmuster  = regulärer Ausdruck; Groß-/Kleinschreibung wird ignoriert
+#   "Titel:" vor dem Muster prüft nur den Dokumenttitel, "Text:" nur den Dokumenttext,
+#   sonst wird beides geprüft. Durchsucht werden die ersten 3 Seiten.
+# Die erste passende Regel gewinnt. Zeilen mit # sind Kommentare.
+
+Gutschrift   = Titel: ^GS
+Rechnung     = \bRechnung\b
+Lieferschein = Lieferschein
+Angebot      = \b(Angebot|Offert)\b
+
+# Rückfall: alle anderen Dokumente auf Briefpapier (Zeile löschen = sonst kein Papier)
+Briefpapier  = .*

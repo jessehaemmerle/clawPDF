@@ -193,6 +193,39 @@ Name, z. B. `Briefpapier.pdf`, `Rechnung.pdf`.
   * „Kein Papier“,
   * „wie im Profil festgelegt“.
 
+**Automatisch nach Regeln:** Statt eines festen Papiers kann im Profil oder im Druckfenster
+**„Automatisch (nach Regeln)“** gewählt werden. clawPDF entscheidet dann anhand der Datei
+**`Regeln.txt` im Vorlagenordner**, welches Papier unterlegt wird. Die Regeln liegen damit
+zentral auf dem Share und gelten sofort für alle. Vorlage:
+[docs/Regeln-Beispiel.txt](docs/Regeln-Beispiel.txt)
+
+```text
+# Papiername = Suchmuster (erste passende Regel gewinnt)
+# Gutschrift: Dokumenttitel beginnt mit "GS"
+Gutschrift   = Titel: ^GS
+# Rechnung: "Rechnung" im Titel oder Text
+Rechnung     = \bRechnung\b
+# Lieferschein: nur im Text der ersten 3 Seiten
+Lieferschein = Text: Lieferschein
+# Rückfall für alle anderen Dokumente
+Briefpapier  = .*
+```
+
+Kommentare stehen in eigenen Zeilen, die mit `#` beginnen. Ein `#` hinter einem Suchmuster
+würde als Teil des Musters gelesen.
+
+* Das Suchmuster ist ein regulärer Ausdruck; Groß- und Kleinschreibung wird ignoriert.
+* `Titel:` prüft nur den Dokumenttitel, also den Namen des Druckauftrags im ERP. `Text:`
+  prüft nur den Dokumenttext (die ersten 3 Seiten). Ohne Angabe wird beides geprüft.
+* Passt keine Regel, wird kein Papier unterlegt.
+* Fehlt die PDF zu einem Papier oder enthält `Regeln.txt` Fehler, wird das Dokument ohne
+  Papier erzeugt und der Grund ins Log geschrieben:
+  `Get-Content "$env:LOCALAPPDATA\clawPDF\clawPDF.log" -Tail 40`
+* Die Datei darf als UTF-8 oder im alten ANSI-Format gespeichert sein, Umlaute funktionieren
+  in beiden.
+* Der Dokumenttext lässt sich nur erkennen, wenn das ERP echten Text druckt, also keine
+  Bilder.
+
 Das Papier wird nur bei PDF-Ausgabe unterlegt. Kombiniert mit der Outlook-Funktion (siehe
 oben) entsteht z. B. aus einem ERP-Ausdruck direkt eine Mail mit der Rechnung auf
 Rechnungspapier.

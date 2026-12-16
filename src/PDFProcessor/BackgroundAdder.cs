@@ -51,10 +51,31 @@ namespace clawSoft.clawPDF.PDFProcessing
 
             var nFile = pdfDocument.GetNumberOfPages();
 
-            var backgroundPdfDoc = new PdfDocument(new PdfReader(profile.BackgroundPage.File));
+            var backgroundFile = profile.BackgroundPage.File;
+            var repetition = profile.BackgroundPage.Repetition;
 
+            if (profile.BackgroundPage.Stationery == StationeryLibrary.AutomaticByRules)
+            {
+                // automatic paper selection: rules of the paper library are applied to title and text
+                backgroundFile = StationeryLibrary.ChoosePaperFile(pdfDocument.GetDocumentInfo().GetTitle(),
+                    ExtractText(pdfDocument, 3), out var description);
 
-            Logger.Debug("BackgroundFile: " + System.IO.Path.GetFullPath(profile.BackgroundPage.File));
+                if (backgroundFile == null)
+                {
+                    if (description.Contains("No rule matches") && !description.Contains("Problems"))
+                        Logger.Info("Automatic paper selection: " + description);
+                    else
+                        Logger.Error("Automatic paper selection: " + description);
+                    return;
+                }
+
+                Logger.Info("Automatic paper selection: " + description);
+                repetition = BackgroundRepetition.RepeatLastPage;
+            }
+
+            var backgroundPdfDoc = new PdfDocument(new PdfReader(backgroundFile));
+
+            Logger.Debug("BackgroundFile: " + System.IO.Path.GetFullPath(backgroundFile));
             var nBackground = backgroundPdfDoc.GetNumberOfPages();
 
             int numberOfFrontPagesWithoutBackground;
@@ -84,11 +105,29 @@ namespace clawSoft.clawPDF.PDFProcessing
 
             // put the matching page of the background (e.g. first page / following pages of a
             // letterhead) underneath every page of the document
-            var repetition = profile.BackgroundPage.Repetition;
             StationeryOverlay.Apply(pdfDocument, backgroundPdfDoc, i => GetBackgroundPageNumber(i, nBackground,
                 repetition, numberOfFrontPagesWithoutBackground, lastPageWithBackground));
 
             backgroundPdfDoc.Close();
+        }
+
+        /// <summary>Text of the first pages of the document (for the automatic paper selection)</summary>
+        private static string ExtractText(PdfDocument pdfDocument, int maxPages)
+        {
+            var text = new System.Text.StringBuilder();
+            try
+            {
+                var pages = Math.Min(maxPages, pdfDocument.GetNumberOfPages());
+                for (var i = 1; i <= pages; i++)
+                    text.AppendLine(iText.Kernel.Pdf.Canvas.Parser.PdfTextExtractor.GetTextFromPage(pdfDocument.GetPage(i),
+                        new iText.Kernel.Pdf.Canvas.Parser.Listener.LocationTextExtractionStrategy()));
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "Could not read the document text for the automatic paper selection");
+            }
+
+            return text.ToString();
         }
 
         /// <summary>

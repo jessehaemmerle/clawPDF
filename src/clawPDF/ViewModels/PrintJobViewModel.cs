@@ -99,6 +99,7 @@ namespace clawSoft.clawPDF.ViewModels
 
                 var translator = (_translationHelper ?? TranslationHelper.Instance).TranslatorInstance;
                 _paperOptions.Add(new PaperOption { Value = PaperAsProfile, Name = translator.GetTranslation("PrintJobWindow", "PaperAsProfile", "(as defined in the profile)") });
+                _paperOptions.Add(new PaperOption { Value = StationeryLibrary.AutomaticByRules, Name = translator.GetTranslation("PrintJobWindow", "PaperAutomatic", "Automatic (by rules)") });
                 _paperOptions.Add(new PaperOption { Value = "", Name = translator.GetTranslation("PrintJobWindow", "PaperNone", "No paper") });
                 foreach (var name in names)
                     _paperOptions.Add(new PaperOption { Value = name, Name = name });

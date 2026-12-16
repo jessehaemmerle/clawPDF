@@ -229,7 +229,15 @@ namespace clawSoft.clawPDF.Core.Helper
             if (profile.BackgroundPage.Enabled && !string.IsNullOrWhiteSpace(profile.BackgroundPage.Stationery))
             {
                 // paper from the library: resolved when the job runs (see StationeryLibrary)
-                if (StationeryLibrary.GetFile(profile.BackgroundPage.Stationery) == null)
+                if (profile.BackgroundPage.Stationery == StationeryLibrary.AutomaticByRules)
+                {
+                    if (string.IsNullOrEmpty(StationeryLibrary.Folder))
+                    {
+                        Logger.Error("Automatic paper selection needs a paper library folder.");
+                        actionResult.Add(actionId, 100);
+                    }
+                }
+                else if (StationeryLibrary.GetFile(profile.BackgroundPage.Stationery) == null)
                 {
                     Logger.Error("The paper \"" + profile.BackgroundPage.Stationery + "\" cannot be found: no paper library folder is configured or the name is invalid.");
                     actionResult.Add(actionId, 100);

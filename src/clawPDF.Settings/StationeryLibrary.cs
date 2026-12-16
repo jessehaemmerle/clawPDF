@@ -18,6 +18,15 @@ namespace clawSoft.clawPDF.Core.Settings
         public const string MachineRegistryKey = @"SOFTWARE\clawSoft\clawPDF";
         public const string MachineRegistryValue = "StationeryFolder";
 
+        /// <summary>
+        ///     Value of BackgroundPage.Stationery for "choose automatically by rules". It contains characters
+        ///     that are invalid in file names, so it can never collide with a paper name.
+        /// </summary>
+        public const string AutomaticByRules = "<auto>";
+
+        /// <summary>Rules file for the automatic selection, located in the library folder</summary>
+        public const string RulesFileName = "Regeln.txt";
+
         /// <summary>The folder configured in the application settings of the current user (set by the application).</summary>
         public static string UserFolder { get; set; }
 
@@ -81,6 +90,10 @@ namespace clawSoft.clawPDF.Core.Settings
             if (!background.Enabled || string.IsNullOrWhiteSpace(background.Stationery))
                 return true;
 
+            // automatic selection needs the document text and happens when the PDF is processed
+            if (background.Stationery == AutomaticByRules)
+                return !string.IsNullOrEmpty(Folder);
+
             var file = GetFile(background.Stationery);
             if (file == null)
                 return false;
@@ -88,6 +101,67 @@ namespace clawSoft.clawPDF.Core.Settings
             background.File = file;
             background.Repetition = BackgroundRepetition.RepeatLastPage;
             return true;
+        }
+
+        /// <summary>Reads the rules file of the library. Returns empty rules if there is none.</summary>
+        public static StationeryRules ReadRules()
+        {
+            var folder = Folder;
+            if (string.IsNullOrEmpty(folder))
+                return StationeryRules.Parse("");
+
+            var file = Path.Combine(folder, RulesFileName);
+            if (!File.Exists(file))
+            {
+                var rules = StationeryRules.Parse("");
+                rules.Errors.Add("Rules file not found: " + file);
+                return rules;
+            }
+
+            return StationeryRules.Parse(ReadText(file));
+        }
+
+        /// <summary>
+        ///     Chooses the paper for a document by the rules of the library. Returns the PDF file of the paper
+        ///     or null (no rule matches, or the paper of the matching rule does not exist).
+        /// </summary>
+        public static string ChoosePaperFile(string title, string text, out string description)
+        {
+            var rules = ReadRules();
+            var rule = rules.FindMatch(title, text);
+            var problems = rules.Errors.Count > 0 ? " Problems in " + RulesFileName + ": " + string.Join("; ", rules.Errors) : "";
+
+            if (rule == null)
+            {
+                description = "No rule matches, no paper." + problems;
+                return null;
+            }
+
+            var file = GetFile(rule.Paper);
+            if (file == null || !File.Exists(file))
+            {
+                description = "Rule in line " + rule.Line + " (" + rule.Source + ") selects the paper \"" + rule.Paper +
+                              "\", but " + (file ?? "this name") + " does not exist." + problems;
+                return null;
+            }
+
+            description = "Rule in line " + rule.Line + " (" + rule.Source + ") selects the paper \"" + rule.Paper + "\"." + problems;
+            return file;
+        }
+
+        /// <summary>UTF-8 (with or without BOM); files saved as ANSI (e.g. by older editors) are read as Windows-1252.</summary>
+        private static string ReadText(string file)
+        {
+            var bytes = File.ReadAllBytes(file);
+            try
+            {
+                var text = new System.Text.UTF8Encoding(false, true).GetString(bytes);
+                return text.TrimStart('\uFEFF');
+            }
+            catch (System.Text.DecoderFallbackException)
+            {
+                return System.Text.Encoding.GetEncoding(1252).GetString(bytes);
+            }
         }
 
         private static string ReadMachineFolder()
