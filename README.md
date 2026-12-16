@@ -51,6 +51,9 @@ Die wichtigsten Punkte:
   * WiX-Installer statt Visual-Studio-Setup-Projekt
   * C-Runtime statisch gelinkt, kein Visual C++ Redistributable mehr nötig
 
+Neu in diesem Fork: **Drucken direkt nach Outlook** mit CC/BCC, Absender, Werten aus dem
+Dokument und frei wählbarem Anhangsnamen (siehe [unten](#drucken-direkt-nach-outlook)).
+
 Noch **offen** (siehe Audit-Bericht):
 
 * Gespeicherte Passwörter sind nur verschleiert, nicht verschlüsselt.
@@ -61,6 +64,8 @@ Noch **offen** (siehe Audit-Bericht):
 
 * Drucken als PDF, PDF/A-1b/2b/3b, PDF/X, PDF/Image, SVG, PNG, JPEG, TIF und TXT
 * Texterkennung (OCR) für Deutsch, Englisch, Französisch und Spanisch
+* **Drucken direkt nach Outlook:** E-Mail mit PDF-Anhang öffnet sich befüllt (Empfänger,
+  CC/BCC, Absender, Betreff, Text, Anhangsname), auch mit Werten aus dem Dokument, siehe unten
 * Passwortschutz und Verschlüsselung (AES-256), Metadaten bearbeiten oder entfernen
 * Dokumente zusammenführen, Drag & Drop, Kommandozeile, stilles Drucken
 * Mehrere Profile, zusätzliche Drucker mit eigenem Profil, Aktionen nach dem Druck
@@ -72,6 +77,53 @@ Noch **offen** (siehe Audit-Bericht):
 
 Die ausführliche Dokumentation des Originalprojekts gilt weiterhin:
 [clawPDF-Wiki](https://github.com/clawsoftware/clawPDF/wiki).
+
+### Drucken direkt nach Outlook
+
+Aus jedem Programm drucken, und Outlook öffnet sofort eine neue, fertig befüllte E-Mail mit
+dem PDF im Anhang. Gesendet wird nicht automatisch: Du prüfst die Mail und klickst selbst auf
+„Senden“. Ohne Outlook wird der Standard-Mailclient per MAPI verwendet; dort werden CC und
+BCC übernommen, der Absender jedoch nicht.
+
+**Einmalig einrichten** (clawPDF starten → Einstellungen):
+
+1. **Profil anlegen**, z. B. „Outlook“.
+2. Im Profil unter **Automatisches Speichern** die Option **Automatisches Speichern
+   aktivieren** einschalten und einen **Zielordner** wählen (z. B. `<MyDocuments>\clawPDF`).
+   Damit erscheint beim Drucken kein clawPDF-Fenster.
+3. Im Profil unter **Aktionen** die Aktion **E-Mail Client öffnen** hinzufügen und befüllen:
+
+   | Feld | Beispiel |
+   |------|----------|
+   | Empfänger | `buchhaltung@kunde.at` oder `<Doc.Mail>`, alternativ „Automatische Erkennung“ |
+   | CC / BCC | `ablage@firma.at` |
+   | Absender | `office@firma.at` (Outlook-Konto oder freigegebenes Postfach) |
+   | Nachricht bearbeiten → Betreff | `Rechnung <Doc.Rechnung>` |
+   | Nachricht bearbeiten → Text | `Sehr geehrte Damen und Herren, anbei Rechnung <Doc.Rechnung> …` |
+   | Dateiname des Anhangs | `Rechnung_<Doc.Rechnung>` (wird zu `Rechnung_RE-2026-0042.pdf`) |
+   | Werte aus dem Dokument | siehe unten |
+
+4. In den Programmeinstellungen unter **Drucker** mit **Drucker hinzufügen** einen weiteren
+   Drucker anlegen, z. B. „clawPDF Outlook“, und ihm in der Spalte **Profil** das Profil
+   „Outlook“ zuweisen.
+
+Ab dann genügt es, in Word, ERP oder Warenwirtschaft auf **„clawPDF Outlook“** zu drucken.
+
+**Werte aus dem Dokument:** Jede Zeile hat die Form `Name=regulärer Ausdruck`. clawPDF sucht
+den Ausdruck im Text des erzeugten PDFs. Der Wert steht dann als Platzhalter `<Doc.Name>` in
+Empfängern, CC/BCC, Absender, Betreff, Text und Anhangsname zur Verfügung. Verwendet wird
+die Gruppe `(?<value>…)`, sonst die erste Klammergruppe, sonst der ganze Treffer. Groß- und
+Kleinschreibung wird mit `(?i)` am Anfang ignoriert.
+
+```text
+Rechnung=Rechnungsnummer:\s*(\S+)
+Kunde=(?m)^Kunde:\s*(?<value>[^,]+)
+Kundennummer=(?i)kunden-?nr\.?\s*(K-\d+)
+Mail=[\w.+-]+@[\w.-]+\.\w+
+```
+
+Wird ein Wert nicht gefunden, bleibt der Platzhalter leer. Das funktioniert nur, wenn das
+Dokument echten Text enthält (keine eingescannten Bilder) und als PDF ausgegeben wird.
 
 ### Netzwerkdrucker einrichten
 

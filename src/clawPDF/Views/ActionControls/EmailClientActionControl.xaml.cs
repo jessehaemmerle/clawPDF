@@ -68,6 +68,9 @@ namespace clawSoft.clawPDF.Views.ActionControls
 
             var eMail = new Email();
             eMail.To.Add(EmailClientSettings.Recipients);
+            if (!string.IsNullOrWhiteSpace(EmailClientSettings.Cc)) eMail.Cc.Add(EmailClientSettings.Cc);
+            if (!string.IsNullOrWhiteSpace(EmailClientSettings.Bcc)) eMail.Bcc.Add(EmailClientSettings.Bcc);
+            eMail.From = EmailClientSettings.From;
             eMail.Subject = EmailClientSettings.Subject;
             eMail.Body = EmailClientSettings.Content + MailSignatureHelper.ComposeMailSignature(EmailClientSettings);
 

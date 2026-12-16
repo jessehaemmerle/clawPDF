@@ -52,6 +52,17 @@ namespace clawSoft.clawPDF.Mail
                     if (recipient.Trim() != "")
                         message.Recipients.Add(recipient);
 
+                foreach (var recipient in email.Cc)
+                    if (recipient.Trim() != "")
+                        message.Recipients.Add(recipient, MapiMailMessage.RecipientType.Cc);
+
+                foreach (var recipient in email.Bcc)
+                    if (recipient.Trim() != "")
+                        message.Recipients.Add(recipient, MapiMailMessage.RecipientType.Bcc);
+
+                if (!string.IsNullOrWhiteSpace(email.From))
+                    _logger.Warn("The sender address is only supported with Outlook and is ignored for MAPI clients");
+
                 foreach (var attachment in email.Attachments) message.Files.Add(attachment.Filename);
 
                 _logger.Info("Start MAPI processing");

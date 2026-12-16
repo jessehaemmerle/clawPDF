@@ -65,9 +65,14 @@ namespace clawSoft.clawPDF.Mail
             var mail = outlook.CreateItem(0);
 
             mail.To = string.Join(";", email.To);
-            //mail.CC = "";
-            //mail.BCC = "";
+            mail.CC = string.Join(";", email.Cc);
+            mail.BCC = string.Join(";", email.Bcc);
             mail.Subject = email.Subject;
+
+            // The sender has to be set before the mail is displayed, so that Outlook inserts the
+            // signature of that account
+            if (!string.IsNullOrWhiteSpace(email.From))
+                SetSender(outlook, mail, email.From.Trim());
             //mail.BodyFormat = 2; // 1 = Text, 2 = HTML
             mail.Display();
 
@@ -82,6 +87,34 @@ namespace clawSoft.clawPDF.Mail
             _logger.Info("Done starting Outlook");
 
             return true;
+        }
+
+        /// <summary>
+        ///     Uses the Outlook account with the given address. If there is no such account, the address
+        ///     is used as "send on behalf of" (shared or delegated mailbox).
+        /// </summary>
+        private void SetSender(dynamic outlook, dynamic mail, string address)
+        {
+            try
+            {
+                foreach (var account in outlook.Session.Accounts)
+                {
+                    string smtpAddress = account.SmtpAddress;
+                    if (string.Equals(smtpAddress, address, StringComparison.OrdinalIgnoreCase))
+                    {
+                        mail.SendUsingAccount = account;
+                        _logger.Info("Sending with Outlook account " + address);
+                        return;
+                    }
+                }
+
+                mail.SentOnBehalfOfName = address;
+                _logger.Info("Sending on behalf of " + address);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Could not set the sender " + address);
+            }
         }
 
         private void AddHtmlBody(dynamic mail, string body)

@@ -18,6 +18,30 @@
         <Label>
             <TextBlock Name="MultipleRecipientsHintText" Margin="0 -3 0 0" TextWrapping="Wrap">Multiple recipients are separated by commas</TextBlock>
         </Label>
+        <Label>
+            <TextBlock Name="CcText">CC:</TextBlock>
+        </Label>
+        <TextBox Name="CcTextBox" Text="{Binding CurrentProfile.EmailClient.Cc}" Height="24" Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+        <Label>
+            <TextBlock Name="BccText">BCC:</TextBlock>
+        </Label>
+        <TextBox Name="BccTextBox" Text="{Binding CurrentProfile.EmailClient.Bcc}" Height="24" Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+        <Label>
+            <TextBlock Name="FromText">Sender (Outlook account or shared mailbox, optional):</TextBlock>
+        </Label>
+        <TextBox Name="FromTextBox" Text="{Binding CurrentProfile.EmailClient.From}" Height="24" Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+        <Label>
+            <TextBlock Name="AttachmentFilenameText">Attachment file name without extension (optional):</TextBlock>
+        </Label>
+        <TextBox Name="AttachmentFilenameTextBox" Text="{Binding CurrentProfile.EmailClient.AttachmentFilename}" Height="24" Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+        <Label>
+            <TextBlock Name="DocumentValuesText">Values from the document (one per line: Name=regular expression):</TextBlock>
+        </Label>
+        <TextBox Name="DocumentValuesTextBox" Text="{Binding CurrentProfile.EmailClient.DocumentValues}" Height="72"
+                 AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+        <Label>
+            <TextBlock Name="DocumentValuesHintText" Margin="0 -3 0 0" TextWrapping="Wrap">Example: Invoice=Invoice number: *([A-Z0-9-]+) - use it as &lt;Doc.Invoice&gt; in recipients, subject, text and attachment name. All fields support tokens.</TextBlock>
+        </Label>
         <Button Margin="0 10 0 0" Padding="5" Click="EditEmailTextButton_OnClick" Height="28">
             <TextBlock Name="EditEmailButtonText">Edit E-Mail Text</TextBlock>
         </Button>

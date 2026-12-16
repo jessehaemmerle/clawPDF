@@ -52,6 +52,31 @@ namespace clawSoft.clawPDF.Core.Settings
         /// </summary>
         public string Subject { get; set; }
 
+        /// <summary>
+        ///     CC recipients of the E-mail, separated by commas or semicolons (tokens allowed)
+        /// </summary>
+        public string Cc { get; set; }
+
+        /// <summary>
+        ///     BCC recipients of the E-mail, separated by commas or semicolons (tokens allowed)
+        /// </summary>
+        public string Bcc { get; set; }
+
+        /// <summary>
+        ///     Sender: e-mail address of an Outlook account or of a mailbox to send on behalf of (tokens allowed)
+        /// </summary>
+        public string From { get; set; }
+
+        /// <summary>
+        ///     File name of the attachment without extension (tokens allowed). Empty: name of the output file
+        /// </summary>
+        public string AttachmentFilename { get; set; }
+
+        /// <summary>
+        ///     Values read from the printed document, one per line: Name=Regular expression. Available as token <Doc.Name>
+        /// </summary>
+        public string DocumentValues { get; set; }
+
         private void Init()
         {
             AddSignature = true;
@@ -59,6 +84,11 @@ namespace clawSoft.clawPDF.Core.Settings
             Enabled = false;
             Recipients = "";
             Subject = "";
+            Cc = "";
+            Bcc = "";
+            From = "";
+            AttachmentFilename = "";
+            DocumentValues = "";
         }
 
         public void ReadValues(Data data, string path)
@@ -116,6 +146,51 @@ namespace clawSoft.clawPDF.Core.Settings
             {
                 Subject = "";
             }
+
+            try
+            {
+                Cc = Data.UnescapeString(data.GetValue(@"" + path + @"Cc"));
+            }
+            catch
+            {
+                Cc = "";
+            }
+
+            try
+            {
+                Bcc = Data.UnescapeString(data.GetValue(@"" + path + @"Bcc"));
+            }
+            catch
+            {
+                Bcc = "";
+            }
+
+            try
+            {
+                From = Data.UnescapeString(data.GetValue(@"" + path + @"From"));
+            }
+            catch
+            {
+                From = "";
+            }
+
+            try
+            {
+                AttachmentFilename = Data.UnescapeString(data.GetValue(@"" + path + @"AttachmentFilename"));
+            }
+            catch
+            {
+                AttachmentFilename = "";
+            }
+
+            try
+            {
+                DocumentValues = Data.UnescapeString(data.GetValue(@"" + path + @"DocumentValues"));
+            }
+            catch
+            {
+                DocumentValues = "";
+            }
         }
 
         public void StoreValues(Data data, string path)
@@ -126,6 +201,11 @@ namespace clawSoft.clawPDF.Core.Settings
             data.SetValue(@"" + path + @"Recipients", Data.EscapeString(Recipients));
             data.SetValue(@"" + path + @"Autodetect", Autodetect.ToString());
             data.SetValue(@"" + path + @"Subject", Data.EscapeString(Subject));
+            data.SetValue(@"" + path + @"Cc", Data.EscapeString(Cc));
+            data.SetValue(@"" + path + @"Bcc", Data.EscapeString(Bcc));
+            data.SetValue(@"" + path + @"From", Data.EscapeString(From));
+            data.SetValue(@"" + path + @"AttachmentFilename", Data.EscapeString(AttachmentFilename));
+            data.SetValue(@"" + path + @"DocumentValues", Data.EscapeString(DocumentValues));
         }
 
         public EmailClient Copy()
@@ -138,6 +218,11 @@ namespace clawSoft.clawPDF.Core.Settings
             copy.Recipients = Recipients;
             copy.Autodetect = Autodetect;
             copy.Subject = Subject;
+            copy.Cc = Cc;
+            copy.Bcc = Bcc;
+            copy.From = From;
+            copy.AttachmentFilename = AttachmentFilename;
+            copy.DocumentValues = DocumentValues;
 
             return copy;
         }
@@ -153,6 +238,11 @@ namespace clawSoft.clawPDF.Core.Settings
             if (!Recipients.Equals(v.Recipients)) return false;
             if (!Autodetect.Equals(v.Autodetect)) return false;
             if (!Subject.Equals(v.Subject)) return false;
+            if (!Cc.Equals(v.Cc)) return false;
+            if (!Bcc.Equals(v.Bcc)) return false;
+            if (!From.Equals(v.From)) return false;
+            if (!AttachmentFilename.Equals(v.AttachmentFilename)) return false;
+            if (!DocumentValues.Equals(v.DocumentValues)) return false;
 
             return true;
         }
@@ -167,6 +257,11 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("Recipients=" + Recipients);
             sb.AppendLine("Autodetect=" + Autodetect);
             sb.AppendLine("Subject=" + Subject);
+            sb.AppendLine("Cc=" + Cc);
+            sb.AppendLine("Bcc=" + Bcc);
+            sb.AppendLine("From=" + From);
+            sb.AppendLine("AttachmentFilename=" + AttachmentFilename);
+            sb.AppendLine("DocumentValues=" + DocumentValues);
 
             return sb.ToString();
         }

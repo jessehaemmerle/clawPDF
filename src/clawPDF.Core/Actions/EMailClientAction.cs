@@ -10,6 +10,8 @@ using System.Collections.Generic;
 using PdfToSvg;
 using Org.BouncyCastle.Cms;
 using System.Linq;
+using System.IO;
+using clawSoft.clawPDF.Utilities;
 
 namespace clawSoft.clawPDF.Core.Actions
 {
@@ -38,6 +40,10 @@ namespace clawSoft.clawPDF.Core.Actions
                 _logger.Info("Launched client e-mail action");
 
                 var message = new Email();
+                var settings = job.Profile.EmailClient;
+
+                // values read from the printed document become tokens: <Doc.Name>
+                AddDocumentValueTokens(job, settings.DocumentValues);
 
                 message.Subject = job.TokenReplacer.ReplaceTokens(job.Profile.EmailClient.Subject);
                 message.Body = job.TokenReplacer.ReplaceTokens(job.Profile.EmailClient.Content);
@@ -46,9 +52,7 @@ namespace clawSoft.clawPDF.Core.Actions
 
                 if (!job.Profile.EmailClient.Autodetect)
                 {
-                    foreach (var recipient in job.Profile.EmailClient.Recipients.Replace(',', ';').Split(';'))
-                        if (!string.IsNullOrWhiteSpace(recipient))
-                            message.To.Add(recipient.Trim());
+                    AddRecipients(message.To, job.TokenReplacer.ReplaceTokens(job.Profile.EmailClient.Recipients ?? ""));
                 }
                 else
                 {
@@ -66,7 +70,12 @@ namespace clawSoft.clawPDF.Core.Actions
                     }
                 }
 
-                foreach (var file in job.OutputFiles) message.Attachments.Add(new Attachment(file));
+                AddRecipients(message.Cc, job.TokenReplacer.ReplaceTokens(settings.Cc ?? ""));
+                AddRecipients(message.Bcc, job.TokenReplacer.ReplaceTokens(settings.Bcc ?? ""));
+                message.From = job.TokenReplacer.ReplaceTokens(settings.From ?? "").Trim();
+
+                foreach (var file in PrepareAttachments(job, settings.AttachmentFilename))
+                    message.Attachments.Add(new Attachment(file));
 
                 _logger.Info("Starting e-mail client");
 
@@ -94,6 +103,150 @@ namespace clawSoft.clawPDF.Core.Actions
                 _logger.Error("Exception in e-mail client Action \r\n" + ex.Message);
                 return new ActionResult(ActionId, 999);
             }
+        }
+
+        private const string DocumentTokenPrefix = "Doc.";
+        private const string AttachmentFolderName = "clawPDF-MailAttachments";
+        private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+
+        private static void AddRecipients(ICollection<string> list, string recipients)
+        {
+            foreach (var recipient in recipients.Replace(',', ';').Split(';'))
+                if (!string.IsNullOrWhiteSpace(recipient) && !list.Contains(recipient.Trim()))
+                    list.Add(recipient.Trim());
+        }
+
+        /// <summary>
+        ///     Reads "Name=Regular expression" definitions (one per line) and adds the first match of each
+        ///     expression in the text of the converted PDF as token &lt;Doc.Name&gt;. The value is taken from
+        ///     the group named "value", else from the first group, else from the whole match.
+        /// </summary>
+        private void AddDocumentValueTokens(IJob job, string definitions)
+        {
+            if (string.IsNullOrWhiteSpace(definitions))
+                return;
+
+            var pdf = job.OutputFiles.FirstOrDefault(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
+            string text = null;
+
+            if (pdf == null)
+                _logger.Warn("Document values can only be read from PDF output");
+            else
+                try
+                {
+                    text = ExtractTextFromPdf(pdf);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Could not read the text of " + pdf);
+                }
+
+            foreach (var line in definitions.Replace("\r\n", "\n").Split('\n'))
+            {
+                var separator = line.IndexOf('=');
+                if (separator <= 0)
+                    continue;
+
+                var name = line.Substring(0, separator).Trim();
+                var pattern = line.Substring(separator + 1).Trim();
+                if (name.Length == 0 || pattern.Length == 0)
+                    continue;
+
+                var value = "";
+                if (text != null)
+                {
+                    try
+                    {
+                        var match = new Regex(pattern, RegexOptions.Multiline, RegexTimeout).Match(text);
+                        if (match.Success)
+                        {
+                            var group = match.Groups["value"];
+                            if (!group.Success)
+                                group = match.Groups.Count > 1 ? match.Groups[1] : match.Groups[0];
+                            value = Regex.Replace(group.Value, @"\s+", " ").Trim();
+                        }
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        _logger.Warn("Invalid regular expression for document value '" + name + "': " + ex.Message);
+                    }
+                    catch (RegexMatchTimeoutException)
+                    {
+                        _logger.Warn("Timeout while searching the document value '" + name + "'");
+                    }
+                }
+
+                _logger.Debug("Document value " + name + " = " + value);
+                job.TokenReplacer.AddStringToken(DocumentTokenPrefix + name, value);
+            }
+        }
+
+        /// <summary>
+        ///     Without a file name template the output files are attached as they are. Otherwise each file
+        ///     is copied to a temporary folder under the name built from the template (e.g.
+        ///     "Rechnung_&lt;Doc.Rechnungsnummer&gt;"), keeping its extension.
+        /// </summary>
+        private IEnumerable<string> PrepareAttachments(IJob job, string filenameTemplate)
+        {
+            if (string.IsNullOrWhiteSpace(filenameTemplate))
+                return job.OutputFiles;
+
+            var baseName = FileUtil.Instance.MakeValidFileName(job.TokenReplacer.ReplaceTokens(filenameTemplate)).Trim().TrimEnd('.');
+            if (baseName.Length == 0)
+                return job.OutputFiles;
+            if (baseName.Length > 150)
+                baseName = baseName.Substring(0, 150);
+
+            var root = Path.Combine(Path.GetTempPath(), AttachmentFolderName);
+            CleanUpOldAttachments(root);
+            var folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            var attachments = new List<string>();
+            var counter = 0;
+            foreach (var file in job.OutputFiles)
+            {
+                counter++;
+                var name = job.OutputFiles.Count > 1 ? baseName + "_" + counter : baseName;
+                var target = Path.Combine(folder, name + Path.GetExtension(file));
+                File.Copy(file, target, true);
+                attachments.Add(target);
+            }
+
+            return attachments;
+        }
+
+        private void CleanUpOldAttachments(string root)
+        {
+            try
+            {
+                if (!Directory.Exists(root))
+                    return;
+
+                foreach (var directory in Directory.GetDirectories(root))
+                    if (Directory.GetCreationTime(directory) < DateTime.Now.AddDays(-1))
+                        Directory.Delete(directory, true);
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Could not clean up old attachments");
+            }
+        }
+
+        private static string ExtractTextFromPdf(string pdfPath)
+        {
+            var text = new System.Text.StringBuilder();
+            using (var reader = new PdfReader(pdfPath))
+            using (var pdfDocument = new iText.Kernel.Pdf.PdfDocument(reader))
+            {
+                for (var i = 1; i <= pdfDocument.GetNumberOfPages(); i++)
+                {
+                    text.AppendLine(PdfTextExtractor.GetTextFromPage(pdfDocument.GetPage(i),
+                        new LocationTextExtractionStrategy()));
+                }
+            }
+
+            return text.ToString();
         }
 
         public static List<string> ExtractEmailsFromPdf(string pdfPath)
