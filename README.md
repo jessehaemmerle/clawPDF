@@ -1,148 +1,115 @@
-# clawPDF - Virtual PDF/OCR/Image (Network) Printer
+# clawPDF – Security-Fork
 
-ClawPDF may seem like yet another Virtual PDF/OCR/Image Printer, but it actually comes packed with features that are typically found in enterprise solutions. With clawPDF, you can create documents in various formats, including PDF/A-1b, PDF/A-2b, PDF/A-3b, PDF/X, PDF/Image, OCR, SVG, PNG, JPEG, TIF, and TXT. You also have easy access to metadata and can remove it before sharing a document. In addition, you can protect your documents with a password and encrypt them with up to 256-bit AES.
+Virtueller PDF-/OCR-/Bild-Drucker für Windows, basierend auf
+[clawPDF 0.9.3](https://github.com/clawsoftware/clawPDF) von Andrew Hess (clawSoft).
 
-ClawPDF offers a scripting interface that lets you automate processes and integrate it into your application. Moreover, you can install clawPDF on a print server and print documents over the network, not just locally.
+Dieser Fork konzentriert sich auf **Sicherheit**: Er behebt eine Reihe von Schwachstellen
+der Version 0.9.3, darunter mehrere Möglichkeiten, über einen Druckauftrag Rechte bis
+SYSTEM zu erlangen, und liefert eine aktuelle Ghostscript-Version mit. Funktionsumfang und
+Bedienung entsprechen dem Original.
 
-ClawPDF is open-source and compatible with all major Windows client and server operating systems (x86/x64/ARM64), and it even supports multi-user environments!
+> Dies ist **kein offizielles Release** von clawSoft. Fehler in diesem Fork bitte hier
+> melden: [Issues](https://github.com/jessehaemmerle/clawPDF/issues).
 
-# Download
+## Download
 
-https://github.com/clawsoftware/clawPDF/releases/download/0.9.3/clawPDF_0.9.3_setup.msi
+**[Neueste Version herunterladen](https://github.com/jessehaemmerle/clawPDF/releases/latest)**:
+`clawPDF_<Version>_setup.msi`
 
+* Voraussetzungen: Windows 10/11 oder Windows Server 2016 und neuer (x86, x64, ARM64),
+  [.NET Framework 4.6.2](https://dotnet.microsoft.com/download/dotnet-framework) oder neuer,
+  Administratorrechte für die Installation.
+* Eine installierte Original-Version 0.9.3 wird beim Installieren automatisch ersetzt.
+* Das Installationspaket ist nicht mit einem Code-Signing-Zertifikat signiert. Windows
+  SmartScreen zeigt deshalb beim ersten Start eine Warnung („Weitere Informationen“ →
+  „Trotzdem ausführen“). Die SHA-256-Prüfsumme steht in `SHA256SUMS.txt` beim Release.
+* Jedes Release wird automatisch von [GitHub Actions](.github/workflows/build.yml) aus dem
+  Quellcode dieses Repositorys gebaut.
 
-# Features
+## Unterschiede zum Original 0.9.3
 
-- Print to PDF, PDF/A-1b, PDF/A-2b, PDF/A-3b, PDF/X, PDF/Image, OCR, SVG, PNG, JPEG, TIF and TXT
-- Print 100% valid [PDF/A-1b](https://github.com/clawsoftware/clawPDF/raw/master/docs/pdfa_valid/PDFA-1b.pdf), [PDF/A-2b](https://github.com/clawsoftware/clawPDF/raw/master/docs/pdfa_valid/PDFA-2b.pdf) and [PDF/A-3b](https://github.com/clawsoftware/clawPDF/raw/master/docs/pdfa_valid/PDFA-3b.pdf)
-- [Optical Character Recognition (OCR)](https://github.com/clawsoftware/clawPDF/wiki/Optical-Character-Recognition-(OCR))
-- [Scripting Interface (Python, Powershell, VBScript...)](https://github.com/clawsoftware/clawPDF/wiki/Scripting-Interface)
-- [Shared Network Printing](https://github.com/clawsoftware/clawPDF/wiki/Install-as-Network-Printer)
-- [SVG Export](https://github.com/clawsoftware/clawPDF/wiki/SVG-Export)
-- [Drag and Drop Support](https://github.com/clawsoftware/clawPDF/wiki/Drag-and-Drop)
-- [Merge Files](https://github.com/clawsoftware/clawPDF/wiki/Merge-Files)
-- [Command Line Support](https://github.com/clawsoftware/clawPDF/wiki/Command-Line-Commands)
-- [Silent Printing](https://github.com/clawsoftware/clawPDF/wiki/Silent-Printing)
-- [Custom Paper Sizes / Standard Paper Sizes](https://github.com/clawsoftware/clawPDF/wiki/(Custom)-Paper-Sizes)
-- 256-bit AES encryption
-- Light/Dark Theme
-- ARM64 Support
-- Full Unicode Support
-- Multiple Profiles
-- [Post Actions](https://github.com/clawsoftware/clawPDF/wiki/Post-Actions)
-- Create additional printers with assigned profile
-- [24 translations. Add yours!](https://github.com/clawsoftware/clawPDF/wiki/Translations)
-- Easy to deploy (MSI-Installer & Config)
-- Many settings
-- Easy to use
-- No adware, spyware and nagware
+Die vollständige Liste mit Details steht in **[docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md)**.
+Die wichtigsten Punkte:
 
-# Demo
+* **Port-Monitor (läuft als SYSTEM):**
+  * Der Benutzername aus dem Druckauftrag wird geprüft (Pfad-Traversal).
+  * Spool-Dateien werden mit den Rechten des druckenden Benutzers geschrieben
+    (keine Umleitung über Junctions/Symlinks mehr).
+  * Abstürze des Druckwarteschlangen-Dienstes sind behoben.
+* **Bridge:** Der Zielbenutzer wird nicht mehr aus einer vom Benutzer veränderbaren Datei
+  gelesen. Das verhindert Injection über den Dokumenttitel.
+* **Ghostscript** ist von 10.01.1 auf **10.08.1** aktualisiert (bekannte
+  Remote-Code-Execution-Lücken). Die `-dSAFER`-Sandbox lässt sich nicht mehr abschalten.
+* **Named Pipe** ist nur noch für den eigenen Benutzer zugänglich, keine Netzwerk-Clients.
+* **Spool-Dateipfade** sind auf den Spool-Ordner beschränkt.
+* **Script- und Druck-Aktion:** Command-Injection bzw. PostScript-Injection über den
+  Dokumenttitel ist verhindert.
+* **Sichere Standardwerte** für neue Profile: SMTP mit STARTTLS, PDF-Verschlüsselung mit
+  AES-256.
+* **Build:**
+  * eigener Strong-Name-Schlüssel (`src/clawPDF.snk`)
+  * WiX-Installer statt Visual-Studio-Setup-Projekt
+  * C-Runtime statisch gelinkt, kein Visual C++ Redistributable mehr nötig
 
-## Optical Character Recognition (OCR)
+Noch **offen** (siehe Audit-Bericht):
 
-![OCR](docs/images/ImageOCR.gif?raw=true "OCR")
+* Gespeicherte Passwörter sind nur verschleiert, nicht verschlüsselt.
+* FTP überträgt unverschlüsselt.
+* Platzhalter im Dokumenttitel werden ein zweites Mal aufgelöst.
 
-## [Scripting Interface](https://github.com/clawsoftware/clawPDF/blob/master/docs/com_examples/Powershell/CreatePDFwithPassword.ps1)
+## Funktionen
 
-![ScriptingInterface](docs/images/ScriptingInterface.gif?raw=true "Scripting Interface")
+* Drucken als PDF, PDF/A-1b/2b/3b, PDF/X, PDF/Image, SVG, PNG, JPEG, TIF und TXT
+* Texterkennung (OCR) für Deutsch, Englisch, Französisch und Spanisch
+* Passwortschutz und Verschlüsselung (AES-256), Metadaten bearbeiten oder entfernen
+* Dokumente zusammenführen, Drag & Drop, Kommandozeile, stilles Drucken
+* Mehrere Profile, zusätzliche Drucker mit eigenem Profil, Aktionen nach dem Druck
+  (Speichern, E-Mail, FTP, Script, Drucken …)
+* Scripting-Schnittstelle (COM) für PowerShell, Python, VBScript, siehe
+  [docs/com_examples](docs/com_examples)
+* Netzwerkdrucker auf einem Druckserver, Terminalserver- und Mehrbenutzer-Betrieb
+* 24 Sprachen, helles und dunkles Design
 
-## Print a PDF and protect it with a password
+Die ausführliche Dokumentation des Originalprojekts gilt weiterhin:
+[clawPDF-Wiki](https://github.com/clawsoftware/clawPDF/wiki).
 
-![PrintPDFwithPassword](docs/images/PrintPDFwithPassword.gif?raw=true "PrintPDFwithPassword")
+### Netzwerkdrucker einrichten
 
-## Merge multiple documents
+Auf dem Druckserver (als Administrator, im Installationsordner
+`C:\Program Files (x86)\clawPDF`):
 
-![Merge](docs/images/MergeFiles.gif?raw=true "Merge")
-
-# Tested under
-
-- Windows Server 2022 RDS
-- Windows Server 2019 RDS
-- Windows Server 2016 RDS
-- Windows 11 x64/ARM64
-- Windows 10 x86/x64/ARM64
-- Windows 8 x86/x64
-- Windows 7 x86/x64
-
-# Command Line
-
-## Batch Printing
-```
-The GUID for the Profile parameter is located under: HKEY_CURRENT_USER\Software\clawSoft\clawPDF\Settings\ConversionProfiles\[id]\Guid
-
-clawPDF.exe /PrintFile=D:\example.docx /profile=f81ea998-3a76-4104-a574-9a66d6f3039b
-clawPDF.exe /PrintFile=D:\example.pdf /profile=JpegGuid
-clawPDF.exe /PrintFile=D:\example.pdf /profile=JpegGuid /OutputPath=D:\batchjob
-
-clawPDF.exe /PrintFile=D:\example.txt /printerName=clawPDF2
-clawPDF.exe /PrintFile=D:\example.docx /printerName=clawJPG
-```
-
-## Overwrite Config
-```
-- To deploy a default configuration in an enterprise environment.
-- To export a configuration select "Application Settings -> Debug -> Save settings to file".
-
-clawPDF.exe /Config=D:\clawPDF.ini
+```bat
+clawPDF.Bridge.exe /Networkprinter=Enable /Username=<Dienstkonto> [/Domain=<Domäne>]
 ```
 
-## Printer Managment
+Verwende ein Konto mit möglichst wenigen Rechten. Mit `/Networkprinter=Disable` wird die
+Einrichtung wieder entfernt.
+
+## Selbst bauen
+
+Voraussetzungen: Visual Studio 2022 mit den Workloads „.NET-Desktopentwicklung“ und
+„Desktopentwicklung mit C++“ (inklusive ARM64-Buildtools), dazu das
+[WiX Toolset 5](https://wixtoolset.org) (`dotnet tool install --global wix --version 5.0.2`).
+
+```bat
+msbuild clawPDF.sln /restore /p:Configuration=Release "/p:Platform=Any CPU"
+msbuild src\clawmon\monitor\clawmon.vcxproj /p:Configuration=Release /p:Platform=x64 /p:SolutionDir=%CD%\
 ```
-SetupHelper.exe /Printer=Add /Name=ExamplePrinter
-SetupHelper.exe /Printer=Remove /Name=ExamplePrinter
-```
 
-## ManagePrintJobs
-```
-clawPDF.exe /ManagePrintJobs
-```
+Wie die Dateien für den Installer zusammengestellt werden und wie das MSI gebaut wird,
+zeigt der Workflow [`.github/workflows/build.yml`](.github/workflows/build.yml). Er läuft
+bei jedem Push und jedem Pull Request und stellt das MSI als Artefakt bereit.
 
+**Neues Release veröffentlichen:** Die Versionsnummer in [`VERSION`](VERSION) erhöhen,
+[`installer/RELEASE_NOTES.md`](installer/RELEASE_NOTES.md) anpassen und auf `main` pushen.
+Der Workflow erstellt dann automatisch das Release `v<Version>` mit dem Installer.
 
-# Changelog
+## Lizenz
 
-## v0.9.3 (2023.05.16)
+clawPDF steht unter der [GNU Affero General Public License v3.0](LICENSE). Der Port-Monitor
+in `src/clawmon` basiert auf MFILEMON und steht unter der
+[GNU GPL v2](src/clawmon/LICENSE). Lizenzen der verwendeten Komponenten (Ghostscript,
+iText, Tesseract-Sprachdaten u. a.) liegen in [`docs/licenses`](docs/licenses).
 
-- [bugfix] Fixed a bug where in some cases only administrators could use the shared network printer function
-- [bugfix] Fixed Windows 7 issues caused since version 0.9.1 
-
-[more](https://github.com/clawsoftware/clawPDF/wiki/Changelog)
-
-
-# Requirements
-
-- .Net Framework 4.6.2+
-- [Visual C++ Redistributable 14](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist#visual-studio-2015-2017-2019-and-2022) (Download: [x86](https://aka.ms/vs/17/release/vc_redist.x86.exe)/[x64](https://aka.ms/vs/17/release/vc_redist.x64.exe))
-
-
-# Build
-
-- Visual Studio 2022
-
-[more](https://github.com/clawsoftware/clawPDF/wiki/Build-it-yourself)
-
-# Third-party
-
-## clawPDF uses the following licensed software or parts of the source code:
-
-- PDFCreator (https://github.com/pdfforge/PDFCreator), licensed under AGPL v3 license.
-- Pdftosvg.net (https://github.com/dmester/pdftosvg.net), licensed under MIT license.
-- iText7 (https://github.com/itext/itext7-dotnet), licensed under AGPL v3 license.
-- Nlog (https://github.com/NLog/NLog), licensed under BSD 3-Clause.
-- PdfScribe (https://github.com/stchan/PdfScribe), licensed under AGPL v3 license.
-- clawmon (https://github.com/clawsoftware/clawPDF/tree/master/src/clawmon), licensed under GPL v2 license.
-- Microsoft Postscript Printer Driver (https://docs.microsoft.com/en-us/windows-hardware/drivers/print/microsoft-postscript-printer-driver), copyright (c) Microsoft Corporation. All rights reserved.
-- Ghostscript (https://www.ghostscript.com/download/gsdnld.html), licensed under AGPL v3 license.
-- SystemWrapper (https://github.com/jozefizso/SystemWrapper), licensed under Microsoft Public license.
-- Ftplib (https://archive.codeplex.com/?p=ftplib), licensed under MIT license.
-- DataStorage.dll, licensed under pdfforge Freeware License.
-- DynamicTranslator.dll, licensed under pdfforge Freeware License.
-- Appbar_save (http://modernuiicons.com/), licensed under Attribution-NoDerivs 3.0 Unported.
-- Appbar_cogs (http://modernuiicons.com/), licensed under Attribution-NoDerivs 3.0 Unported.
-- Appbar_page_file_pdf (http://modernuiicons.com/), licensed under Attribution-NoDerivs 3.0 Unported.
-
-
-# License
-
-clawPDF is licensed under AGPL v3 license<br>
-Copyright (C) 2023 // Andrew Hess // clawSoft
+Ursprüngliches Projekt: © Andrew Hess // clawSoft. Das Original basiert auf
+PDFCreator (pdfforge) und MFILEMON.

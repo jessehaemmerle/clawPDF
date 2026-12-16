@@ -1,0 +1,9 @@
+<Project>
+  <!-- Link the C runtime statically into the port monitor and its UI DLL, so the
+       installer does not depend on the Visual C++ Redistributable being present. -->
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

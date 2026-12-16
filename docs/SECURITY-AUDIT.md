@@ -40,8 +40,8 @@ clients when the printer is shared.
   again, so a title such as `<Environment:USERPROFILE>` is expanded on the victim's machine.
 * **Bridge** grants the network-print account full access to the SYSTEM window station
   and desktop; better run that process on a dedicated desktop.
-* `src/_MSI/clawPDF_0.9.3_setup.msi` still contains the old, vulnerable binaries – rebuild
-  the installer after merging.
+* The outdated `src/_MSI/clawPDF_0.9.3_setup.msi` was removed; installers are now built by
+  `.github/workflows/build.yml` (WiX, `installer/clawPDF.wxs`).
 * `itext7` 7.2.5 / `NLog` 5.1.4 should be updated to current versions.
 
 ## Verification

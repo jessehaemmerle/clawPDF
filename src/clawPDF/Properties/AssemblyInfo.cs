@@ -16,10 +16,10 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyCulture("")]
 [assembly:
     InternalsVisibleTo(
-        "clawPDF.IntegrationTest, PublicKey=0024000004800000940000000602000000240000525341310004000001000100554ff0e05fdb5808997280e49562b43303728f1e2d46dbb8ec66dfb046e74a1a8e0d1d54c71b617cacd93ef2508fe6a3c7bc2934f9bbd2e9b52eec94e470f1cd3a8673400a1fbe59c4ab8541cc3cbf253c8b2136463eefe039a08008ec152ffdc6f80cf1047c63ee9fa2dfe5dfb5f137da12a77cf9ace5ec7b2bca5dd24f68bd")]
+        "clawPDF.IntegrationTest, PublicKey=0024000004800000940000000602000000240000525341310004000001000100adccd9cfed67508a0090a1dc5aa5dc58f8f607e08de7e98a991d5daa561312618eb2a8e930d697224e7bac457644fa291f34f1506ad6af6ceaf0071f27e1f20c5769155e135bd1384255ffbc47fd57f1f8177b8fc99c1ab47c04857f4e162d6245230acad0a7d3399a3c56be79181bc4c3709cb63dab3f243c56f7e2625df3ca")]
 [assembly:
     InternalsVisibleTo(
-        "clawPDF.UnitTest, PublicKey=0024000004800000940000000602000000240000525341310004000001000100554ff0e05fdb5808997280e49562b43303728f1e2d46dbb8ec66dfb046e74a1a8e0d1d54c71b617cacd93ef2508fe6a3c7bc2934f9bbd2e9b52eec94e470f1cd3a8673400a1fbe59c4ab8541cc3cbf253c8b2136463eefe039a08008ec152ffdc6f80cf1047c63ee9fa2dfe5dfb5f137da12a77cf9ace5ec7b2bca5dd24f68bd")]
+        "clawPDF.UnitTest, PublicKey=0024000004800000940000000602000000240000525341310004000001000100adccd9cfed67508a0090a1dc5aa5dc58f8f607e08de7e98a991d5daa561312618eb2a8e930d697224e7bac457644fa291f34f1506ad6af6ceaf0071f27e1f20c5769155e135bd1384255ffbc47fd57f1f8177b8fc99c1ab47c04857f4e162d6245230acad0a7d3399a3c56be79181bc4c3709cb63dab3f243c56f7e2625df3ca")]
 
 // Durch Festlegen von ComVisible auf "false" werden die Typen in dieser Assembly unsichtbar
 // für COM-Komponenten. Wenn Sie auf einen Typ in dieser Assembly von
@@ -39,6 +39,6 @@ using System.Runtime.InteropServices;
 // Sie können alle Werte angeben oder die standardmäßigen Build- und Revisionsnummern
 // übernehmen, indem Sie "*" eingeben
 
-[assembly: AssemblyVersion("0.9.3.0")]
-[assembly: AssemblyFileVersion("0.9.3.0")]
+[assembly: AssemblyVersion("0.9.4.0")]
+[assembly: AssemblyFileVersion("0.9.4.0")]
 [assembly: NeutralResourcesLanguage("")]
