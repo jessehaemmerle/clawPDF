@@ -18,5 +18,4 @@ Enthält alle Sicherheitskorrekturen aus 0.9.4, Details in
 
 **Installation:** `clawPDF_0.9.5_setup.msi` ausführen (Administratorrechte, .NET Framework
 4.6.2 oder neuer). Ältere Versionen, auch das Original 0.9.3, werden automatisch ersetzt.
-Das Paket ist nicht code-signiert, daher zeigt Windows SmartScreen eine Warnung. Die
-Prüfsumme steht in `SHA256SUMS.txt`.
+Die Prüfsumme steht in `SHA256SUMS.txt`.

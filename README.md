@@ -20,9 +20,13 @@ Bedienung entsprechen dem Original.
   [.NET Framework 4.6.2](https://dotnet.microsoft.com/download/dotnet-framework) oder neuer,
   Administratorrechte für die Installation.
 * Eine installierte Original-Version 0.9.3 wird beim Installieren automatisch ersetzt.
-* Das Installationspaket ist nicht mit einem Code-Signing-Zertifikat signiert. Windows
-  SmartScreen zeigt deshalb beim ersten Start eine Warnung („Weitere Informationen“ →
-  „Trotzdem ausführen“). Die SHA-256-Prüfsumme steht in `SHA256SUMS.txt` beim Release.
+* **Code-Signing:** Die Aufnahme in das kostenlose Open-Source-Programm von
+  [SignPath](https://about.signpath.io/) wird beantragt. Bis dahin sind die Installer
+  **nicht signiert**, und Windows SmartScreen zeigt beim ersten Start eine Warnung
+  („Weitere Informationen“ → „Trotzdem ausführen“). Ob ein Release signiert ist, steht in
+  den Release-Notes. Details: [Code signing policy](CODE_SIGNING_POLICY.md). Die
+  SHA-256-Prüfsumme steht immer in `SHA256SUMS.txt` beim Release.
+* [Datenschutzerklärung](PRIVACY.md): clawPDF sendet von sich aus keine Daten.
 * Jedes Release wird automatisch von [GitHub Actions](.github/workflows/build.yml) aus dem
   Quellcode dieses Repositorys gebaut.
 
@@ -155,6 +159,13 @@ bei jedem Push und jedem Pull Request und stellt das MSI als Artefakt bereit.
 **Neues Release veröffentlichen:** Die Versionsnummer in [`VERSION`](VERSION) erhöhen,
 [`installer/RELEASE_NOTES.md`](installer/RELEASE_NOTES.md) anpassen und auf `main` pushen.
 Der Workflow erstellt dann automatisch das Release `v<Version>` mit dem Installer.
+
+## Code-Signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/) (sobald die Aufnahme bestätigt ist). Regeln,
+Rollen und Prüfanleitung: [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) ·
+[Datenschutzerklärung](PRIVACY.md) · [Fremdkomponenten](docs/THIRD-PARTY.md)
 
 ## Lizenz
 

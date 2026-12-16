@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for clawPDF releases (copy of the configuration that is
+  maintained in the SignPath project, slug "msi").
+
+  The build workflow uploads a GitHub Actions artifact that contains exactly one file,
+  clawPDF_setup.msi, built from this repository. Only this installer is signed; the
+  third-party binaries inside it are not re-signed (see docs/THIRD-PARTY.md).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <msi-file path="clawPDF_setup.msi">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>
