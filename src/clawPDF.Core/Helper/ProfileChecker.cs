@@ -226,7 +226,16 @@ namespace clawSoft.clawPDF.Core.Helper
                                                          && profile.OutputFormat != OutputFormat.PdfOCR8)
                 return actionResult;
 
-            if (profile.BackgroundPage.Enabled)
+            if (profile.BackgroundPage.Enabled && !string.IsNullOrWhiteSpace(profile.BackgroundPage.Stationery))
+            {
+                // paper from the library: resolved when the job runs (see StationeryLibrary)
+                if (StationeryLibrary.GetFile(profile.BackgroundPage.Stationery) == null)
+                {
+                    Logger.Error("The paper \"" + profile.BackgroundPage.Stationery + "\" cannot be found: no paper library folder is configured or the name is invalid.");
+                    actionResult.Add(actionId, 100);
+                }
+            }
+            else if (profile.BackgroundPage.Enabled)
             {
                 if (string.IsNullOrEmpty(profile.BackgroundPage.File))
                 {

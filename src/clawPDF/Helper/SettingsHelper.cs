@@ -32,6 +32,9 @@ namespace clawSoft.clawPDF.Helper
             {
                 if (_settings == null) Init();
 
+                // the paper library is used by the conversion and by the profile settings UI
+                StationeryLibrary.UserFolder = _settings.ApplicationSettings.StationeryFolder;
+
                 return _settings;
             }
         }
@@ -151,6 +154,7 @@ namespace clawSoft.clawPDF.Helper
         public static void ApplySettings(clawPDFSettings settings)
         {
             _settings = settings;
+            StationeryLibrary.UserFolder = settings.ApplicationSettings.StationeryFolder;
         }
 
         /// <summary>

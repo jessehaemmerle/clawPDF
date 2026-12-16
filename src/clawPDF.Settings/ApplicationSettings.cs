@@ -39,6 +39,11 @@ namespace clawSoft.clawPDF.Core.Settings
 
         public string LastUsedProfileGuid { get; set; }
 
+        /// <summary>
+        ///     Folder (e.g. a network share) with the paper library: every PDF in it is a paper (stationery)
+        /// </summary>
+        public string StationeryFolder { get; set; }
+
         public LoggingLevel LoggingLevel { get; set; }
 
         public string PrimaryPrinter { get; set; }
@@ -53,6 +58,7 @@ namespace clawSoft.clawPDF.Core.Settings
             AskSwitchDefaultPrinter = true;
             Language = "";
             LastUsedProfileGuid = "DefaultGuid";
+            StationeryFolder = "";
             LoggingLevel = LoggingLevel.Error;
             PrinterDialogTopMost = true;
             Theme = Theme.System;
@@ -133,6 +139,15 @@ namespace clawSoft.clawPDF.Core.Settings
 
             try
             {
+                StationeryFolder = Data.UnescapeString(data.GetValue(@"" + path + @"StationeryFolder"));
+            }
+            catch
+            {
+                StationeryFolder = "";
+            }
+
+            try
+            {
                 LoggingLevel =
                     (LoggingLevel)Enum.Parse(typeof(LoggingLevel), data.GetValue(@"" + path + @"LoggingLevel"));
             }
@@ -209,6 +224,7 @@ namespace clawSoft.clawPDF.Core.Settings
             data.SetValue(@"" + path + @"AskSwitchDefaultPrinter", AskSwitchDefaultPrinter.ToString());
             data.SetValue(@"" + path + @"Language", Data.EscapeString(Language));
             data.SetValue(@"" + path + @"LastUsedProfileGuid", Data.EscapeString(LastUsedProfileGuid));
+            data.SetValue(@"" + path + @"StationeryFolder", Data.EscapeString(StationeryFolder));
             data.SetValue(@"" + path + @"LoggingLevel", LoggingLevel.ToString());
             data.SetValue(@"" + path + @"PrinterDialogTopMost", PrinterDialogTopMost.ToString());
             data.SetValue(@"" + path + @"Theme", Theme.ToString());
@@ -232,6 +248,7 @@ namespace clawSoft.clawPDF.Core.Settings
             copy.AskSwitchDefaultPrinter = AskSwitchDefaultPrinter;
             copy.Language = Language;
             copy.LastUsedProfileGuid = LastUsedProfileGuid;
+            copy.StationeryFolder = StationeryFolder;
             copy.LoggingLevel = LoggingLevel;
             copy.PrinterDialogTopMost = PrinterDialogTopMost;
             copy.Theme = Theme;
@@ -264,6 +281,7 @@ namespace clawSoft.clawPDF.Core.Settings
             if (!AskSwitchDefaultPrinter.Equals(v.AskSwitchDefaultPrinter)) return false;
             if (!Language.Equals(v.Language)) return false;
             if (!LastUsedProfileGuid.Equals(v.LastUsedProfileGuid)) return false;
+            if (!StationeryFolder.Equals(v.StationeryFolder)) return false;
             if (!PrinterDialogTopMost.Equals(v.PrinterDialogTopMost)) return false;
             if (!Theme.Equals(v.Theme)) return false;
             if (!LoggingLevel.Equals(v.LoggingLevel)) return false;
@@ -286,6 +304,7 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("AskSwitchDefaultPrinter=" + AskSwitchDefaultPrinter);
             sb.AppendLine("Language=" + Language);
             sb.AppendLine("LastUsedProfileGuid=" + LastUsedProfileGuid);
+            sb.AppendLine("StationeryFolder=" + StationeryFolder);
             sb.AppendLine("LoggingLevel=" + LoggingLevel);
             sb.AppendLine("PrinterDialogTopMost=" + PrinterDialogTopMost);
             sb.AppendLine("Theme=" + Theme);

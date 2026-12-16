@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Windows;
+using System.Linq;
+using clawSoft.clawPDF.Core.Settings;
 using clawSoft.clawPDF.Core.Settings.Enums;
 using clawSoft.clawPDF.Shared.Helper;
 using pdfforge.DynamicTranslator;
@@ -21,6 +23,52 @@ namespace clawSoft.clawPDF.Shared.Views.ActionControls
                 "Add a background to your PDF documents.\r\nThe background file must be a PDF file and may contain multiple pages.");
 
             TranslationHelper.Instance.TranslatorInstance.Translate(this);
+            DataContextChanged += (sender, args) => LoadStationeryOptions();
+            Loaded += (sender, args) => LoadStationeryOptions();
+            PropertyChanged += (sender, args) =>
+            {
+                if (args.PropertyName == "CurrentProfile") LoadStationeryOptions();
+            };
+        }
+
+        public class StationeryOption
+        {
+            public string Value { get; set; }
+            public string Name { get; set; }
+        }
+
+        /// <summary>
+        ///     Fills the paper list from the library folder. The paper selected in the profile is always part of
+        ///     the list (even if the share is not reachable right now), so the binding never loses its value.
+        /// </summary>
+        private void LoadStationeryOptions()
+        {
+            if (CurrentProfile == null)
+                return;
+
+            var current = CurrentProfile.BackgroundPage.Stationery ?? "";
+            var options = new List<StationeryOption>
+            {
+                new StationeryOption
+                {
+                    Value = "",
+                    Name = TranslationHelper.Instance.TranslatorInstance.GetTranslation("BackgroundSettings",
+                        "NoStationery", "(none - use the background file)")
+                }
+            };
+            var names = StationeryLibrary.GetNames();
+            options.AddRange(names.Select(n => new StationeryOption { Value = n, Name = n }));
+
+            if (current != "" && !names.Contains(current))
+                options.Add(new StationeryOption
+                {
+                    Value = current,
+                    Name = current + " " + TranslationHelper.Instance.TranslatorInstance.GetTranslation("BackgroundSettings",
+                        "StationeryNotFound", "(not found in the paper library)")
+                });
+
+            StationeryComboBox.ItemsSource = options;
+            StationeryComboBox.SelectedValue = current;
         }
 
         public static IEnumerable<EnumValue<BackgroundRepetition>> BackgroundRepetitionValues =>

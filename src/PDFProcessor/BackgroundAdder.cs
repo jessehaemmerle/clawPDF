@@ -53,8 +53,6 @@ namespace clawSoft.clawPDF.PDFProcessing
 
             var backgroundPdfDoc = new PdfDocument(new PdfReader(profile.BackgroundPage.File));
 
-            // Get the first page of the background PDF document as a template
-            var backgroundPage = backgroundPdfDoc.GetFirstPage().CopyAsFormXObject(pdfDocument);
 
             Logger.Debug("BackgroundFile: " + System.IO.Path.GetFullPath(profile.BackgroundPage.File));
             var nBackground = backgroundPdfDoc.GetNumberOfPages();
@@ -84,28 +82,11 @@ namespace clawSoft.clawPDF.PDFProcessing
                     "\r\n" + ex, 17201);
             }
 
-            // Iterate through all pages of the main PDF
-            for (int i = 1; i <= nFile; i++)
-            {
-                var backgroundPageNumber = GetBackgroundPageNumber(i, nBackground, profile.BackgroundPage.Repetition,
-                    numberOfFrontPagesWithoutBackground, lastPageWithBackground);
-                if (backgroundPageNumber < 1)
-                    continue;
-
-                var documentPage = pdfDocument.GetPage(i);
-
-                // Create a canvas for the current page
-                var canvas = new PdfCanvas(documentPage.NewContentStreamBefore(), documentPage.GetResources(), pdfDocument);
-
-                // Add the background to the canvas as a template
-                canvas.AddXObjectAt(backgroundPage, 0, 0);
-
-                // Add the content of the current page to the canvas
-                canvas.AddXObjectAt(documentPage.CopyAsFormXObject(pdfDocument), 0, 0);
-
-                // Release the canvas
-                canvas.Release();
-            }
+            // put the matching page of the background (e.g. first page / following pages of a
+            // letterhead) underneath every page of the document
+            var repetition = profile.BackgroundPage.Repetition;
+            StationeryOverlay.Apply(pdfDocument, backgroundPdfDoc, i => GetBackgroundPageNumber(i, nBackground,
+                repetition, numberOfFrontPagesWithoutBackground, lastPageWithBackground));
 
             backgroundPdfDoc.Close();
         }

@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using clawSoft.clawPDF.Core.Settings.Enums;
+using Microsoft.Win32;
+
+namespace clawSoft.clawPDF.Core.Settings
+{
+    /// <summary>
+    ///     Paper library (stationery): a folder, typically on a network share, in which every PDF file is a
+    ///     paper. A paper with two pages has a first page (page 1) and a page for all following pages
+    ///     (page 2); a paper with one page is used for every page.
+    /// </summary>
+    public static class StationeryLibrary
+    {
+        /// <summary>Machine-wide default, e.g. deployed by group policy: HKLM\SOFTWARE\clawSoft\clawPDF, value StationeryFolder</summary>
+        public const string MachineRegistryKey = @"SOFTWARE\clawSoft\clawPDF";
+        public const string MachineRegistryValue = "StationeryFolder";
+
+        /// <summary>The folder configured in the application settings of the current user (set by the application).</summary>
+        public static string UserFolder { get; set; }
+
+        /// <summary>The folder in use: the user's setting, otherwise the machine-wide default.</summary>
+        public static string Folder
+        {
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(UserFolder))
+                    return UserFolder.Trim();
+                return ReadMachineFolder();
+            }
+        }
+
+        /// <summary>Names of all papers (PDF file names without extension), sorted. Empty if the folder is not available.</summary>
+        public static IList<string> GetNames()
+        {
+            var folder = Folder;
+            if (string.IsNullOrEmpty(folder))
+                return new List<string>();
+
+            try
+            {
+                return Directory.GetFiles(folder, "*.pdf")
+                    .Select(Path.GetFileNameWithoutExtension)
+                    .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+                    .ToList();
+            }
+            catch (Exception)
+            {
+                return new List<string>();
+            }
+        }
+
+        /// <summary>
+        ///     Full path of the paper with the given name, or null if the name is not a plain file name
+        ///     (no path separators or "..") or no library folder is configured.
+        /// </summary>
+        public static string GetFile(string name)
+        {
+            var folder = Folder;
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrEmpty(folder))
+                return null;
+
+            name = name.Trim();
+            if (name != Path.GetFileName(name) || name.Trim('.').Length == 0 ||
+                name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                return null;
+
+            return Path.Combine(folder, name + ".pdf");
+        }
+
+        /// <summary>
+        ///     If the profile uses a paper from the library, its background file is set to that paper:
+        ///     first page on page 1, last page of the paper on all following pages.
+        ///     Returns false if a paper is selected but cannot be resolved.
+        /// </summary>
+        public static bool ApplyTo(ConversionProfile profile)
+        {
+            var background = profile.BackgroundPage;
+            if (!background.Enabled || string.IsNullOrWhiteSpace(background.Stationery))
+                return true;
+
+            var file = GetFile(background.Stationery);
+            if (file == null)
+                return false;
+
+            background.File = file;
+            background.Repetition = BackgroundRepetition.RepeatLastPage;
+            return true;
+        }
+
+        private static string ReadMachineFolder()
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+                    using (var key = hklm.OpenSubKey(MachineRegistryKey))
+                    {
+                        var value = key?.GetValue(MachineRegistryValue) as string;
+                        if (!string.IsNullOrWhiteSpace(value))
+                            return value.Trim();
+                    }
+                }
+                catch (Exception)
+                {
+                    // registry view not available
+                }
+            }
+
+            return "";
+        }
+    }
+}

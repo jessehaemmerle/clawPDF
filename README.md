@@ -70,6 +70,8 @@ Noch **offen** (siehe Audit-Bericht):
 * Texterkennung (OCR) für Deutsch, Englisch, Französisch und Spanisch
 * **Drucken direkt nach Outlook:** E-Mail mit PDF-Anhang öffnet sich befüllt (Empfänger,
   CC/BCC, Absender, Betreff, Text, Anhangsname), auch mit Werten aus dem Dokument, siehe unten
+* **Briefpapier / Papiervorlagen** vom Netzwerkshare, mit Erst- und Folgeseite; Auswahl
+  per eigenem Drucker oder im Druckfenster, siehe unten
 * Passwortschutz und Verschlüsselung (AES-256), Metadaten bearbeiten oder entfernen
 * Dokumente zusammenführen, Drag & Drop, Kommandozeile, stilles Drucken
 * Mehrere Profile, zusätzliche Drucker mit eigenem Profil, Aktionen nach dem Druck
@@ -151,6 +153,49 @@ Mail=[\w.+-]+@[\w.-]+\.\w+
 
 Wird ein Wert nicht gefunden, bleibt der Platzhalter leer. Das funktioniert nur, wenn das
 Dokument echten Text enthält (keine eingescannten Bilder) und als PDF ausgegeben wird.
+
+### Briefpapier und andere Papiervorlagen
+
+clawPDF legt beim Drucken automatisch eine Papiervorlage unter das Dokument, z. B.
+Briefpapier, Rechnungs- oder Lieferscheinpapier. Die Vorlagen liegen zentral als PDFs auf
+einem Netzwerkshare.
+
+**Vorlagen anlegen:** Jede PDF-Datei im Vorlagenordner ist ein Papier; der Dateiname ist der
+Name, z. B. `Briefpapier.pdf`, `Rechnung.pdf`.
+
+* **Zwei Seiten:** Seite 1 kommt unter die erste Seite des Dokuments (z. B. mit Briefkopf),
+  Seite 2 unter alle weiteren Seiten.
+* **Eine Seite:** Sie kommt unter alle Seiten.
+* Die Vorlage sollte die Seitengröße des Dokuments haben (meist A4). Weicht sie ab, wird sie
+  proportional skaliert und oben links ausgerichtet.
+
+**Vorlagenordner festlegen**, eine der beiden Möglichkeiten:
+
+* **pro Benutzer:** clawPDF → Einstellungen → Allgemein → **Papier-Bibliothek**, z. B.
+  `\\server\Vorlagen\Papier`
+* **zentral für alle Rechner** (Gruppenrichtlinie / Registry), wirkt, solange der Benutzer
+  keinen eigenen Ordner einträgt:
+
+  ```bat
+  reg add "HKLM\SOFTWARE\clawSoft\clawPDF" /v StationeryFolder /t REG_SZ /d "\\server\Vorlagen\Papier" /f
+  ```
+
+**Papier auswählen:**
+
+* **Eigener Drucker je Papier:** Ein Profil anlegen, z. B. „Rechnung“. Darin die Aktion
+  **Hintergrund** hinzufügen und unter **Papier aus der Papier-Bibliothek** „Rechnung“
+  wählen. Dann unter **Drucker** → **Drucker hinzufügen** z. B. „clawPDF Rechnung“ anlegen und
+  ihm dieses Profil zuweisen. Im ERP wird dann einfach der passende Drucker gewählt.
+* **Im Druckfenster:** Sobald eine Papier-Bibliothek eingerichtet ist, zeigt das
+  clawPDF-Fenster die Liste **Papier**. Vorausgewählt ist das Papier des Profils. Die Auswahl
+  gilt nur für diesen Druckauftrag:
+  * ein bestimmtes Papier aus der Bibliothek,
+  * „Kein Papier“,
+  * „wie im Profil festgelegt“.
+
+Das Papier wird nur bei PDF-Ausgabe unterlegt. Kombiniert mit der Outlook-Funktion (siehe
+oben) entsteht z. B. aus einem ERP-Ausdruck direkt eine Mail mit der Rechnung auf
+Rechnungspapier.
 
 ### Netzwerkdrucker einrichten
 

@@ -70,5 +70,16 @@
                           ItemsSource="{Binding AskSwitchPrinterValues}" Height="24" />
             </StackPanel>
         </HeaderedContentControl>
+
+        <HeaderedContentControl Name="StationeryControl" Margin="0 10 0 0"
+                                Template="{StaticResource HeaderPanelTemplate}" Header="Paper library (stationery)">
+            <StackPanel>
+                <Label>
+                    <TextBlock Name="StationeryFolderLabel" TextWrapping="Wrap">Folder with paper templates, e.g. \\server\Templates\Paper. Every PDF in it can be used as paper (page 1: first page, page 2: following pages).</TextBlock>
+                </Label>
+                <TextBox Name="StationeryFolderTextBox" Text="{Binding ApplicationSettings.StationeryFolder}" Height="24"
+                         Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+            </StackPanel>
+        </HeaderedContentControl>
     </StackPanel>
 </UserControl>

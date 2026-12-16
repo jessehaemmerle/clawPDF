@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows.Data;
 using System.Windows.Threading;
 using clawSoft.clawPDF.Core.Jobs;
@@ -70,6 +71,80 @@ namespace clawSoft.clawPDF.ViewModels
         }
 
         public PrintJobAction PrintJobAction { get; private set; }
+
+        /// <summary>Value of the paper option "as defined in the profile"</summary>
+        public const string PaperAsProfile = "*";
+
+        public class PaperOption
+        {
+            public string Value { get; set; }
+            public string Name { get; set; }
+        }
+
+        private IList<PaperOption> _paperOptions;
+        private string _selectedPaper = PaperAsProfile;
+
+        /// <summary>Papers from the paper library plus "as in profile" and "no paper"; empty without library</summary>
+        public IList<PaperOption> PaperOptions
+        {
+            get
+            {
+                if (_paperOptions != null)
+                    return _paperOptions;
+
+                _paperOptions = new List<PaperOption>();
+                var names = StationeryLibrary.GetNames();
+                if (names.Count == 0)
+                    return _paperOptions;
+
+                var translator = (_translationHelper ?? TranslationHelper.Instance).TranslatorInstance;
+                _paperOptions.Add(new PaperOption { Value = PaperAsProfile, Name = translator.GetTranslation("PrintJobWindow", "PaperAsProfile", "(as defined in the profile)") });
+                _paperOptions.Add(new PaperOption { Value = "", Name = translator.GetTranslation("PrintJobWindow", "PaperNone", "No paper") });
+                foreach (var name in names)
+                    _paperOptions.Add(new PaperOption { Value = name, Name = name });
+                return _paperOptions;
+            }
+        }
+
+        public bool HasPaperLibrary => PaperOptions.Count > 0;
+
+        /// <summary>"*" = as in profile, "" = no paper, otherwise the name of a paper from the library</summary>
+        public string SelectedPaper
+        {
+            get => _selectedPaper;
+            set
+            {
+                _selectedPaper = value ?? PaperAsProfile;
+                RaisePropertyChanged("SelectedPaper");
+            }
+        }
+
+        /// <summary>Preselects the paper of the selected profile</summary>
+        public void SelectPaperOfProfile()
+        {
+            var background = SelectedProfile?.BackgroundPage;
+            if (background != null && background.Enabled && !string.IsNullOrWhiteSpace(background.Stationery)
+                && PaperOptions.Any(o => o.Value == background.Stationery))
+                SelectedPaper = background.Stationery;
+            else
+                SelectedPaper = PaperAsProfile;
+        }
+
+        /// <summary>Applies the paper chosen in the window to the profile of the job</summary>
+        public void ApplyPaperTo(ConversionProfile profile)
+        {
+            if (SelectedPaper == PaperAsProfile)
+                return;
+
+            if (SelectedPaper == "")
+            {
+                profile.BackgroundPage.Enabled = false;
+                return;
+            }
+
+            profile.BackgroundPage.Enabled = true;
+            profile.BackgroundPage.Stationery = SelectedPaper;
+        }
         public ICollectionView ProfilesView { get; private set; }
         public Metadata Metadata { get; set; }
         public DelegateCommand SaveCommand { get; }

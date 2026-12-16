@@ -21,6 +21,10 @@ namespace clawSoft.clawPDF.Views
     {
         private clawPDFSettings _settings = SettingsHelper.Settings;
         private PrintJobViewModel vm;
+
+        // the workflow replaces the DataContext with its own view model - the paper selection has to
+        // use the view model that is actually bound
+        private PrintJobViewModel BoundModel => DataContext as PrintJobViewModel ?? vm;
         private static readonly TranslationHelper TranslationHelper = TranslationHelper.Instance;
         private static System.Windows.Media.Brush TabColor;
 
@@ -65,6 +69,11 @@ namespace clawSoft.clawPDF.Views
             ThemeHelper.ChangeTitleBar(hWnd);
 
             TranslationHelper.Instance.TranslatorInstance.Translate(this);
+
+            // the paper selection is only shown when a paper library is configured
+            PaperPanel.Visibility = BoundModel.HasPaperLibrary ? Visibility.Visible : Visibility.Collapsed;
+            BoundModel.SelectPaperOfProfile();
+
             FlashWindow.Flash(this, 3);
         }
 
@@ -108,6 +117,7 @@ namespace clawSoft.clawPDF.Views
 
         private void profileChange(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
+            BoundModel?.SelectPaperOfProfile();
             if (vm.SelectedProfile.PdfSettings.Security.Enabled)
             {
                 PasswordTab.Background = (System.Windows.Media.Brush)FindResource("ControlPrimaryColourBackground");

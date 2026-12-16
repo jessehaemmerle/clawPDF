@@ -69,6 +69,7 @@ namespace clawSoft.clawPDF.Workflow
                     throw new ManagePrintJobsException();
 
                 Job.Profile = model.SelectedProfile.Copy();
+                model.ApplyPaperTo(Job.Profile);
                 Job.ApplyMetadata();
 
                 if (model.PrintJobAction == PrintJobAction.EMail)

@@ -37,6 +37,11 @@
             <Label Target="{Binding ElementName=ProfileCombo}" Name="ProfileLabel" Foreground="{StaticResource ControlDefaultForeground}">_Profile</Label>
             <ComboBox Name="ProfileCombo" ItemsSource="{Binding ProfilesView}" SelectionChanged="profileChange"  DisplayMemberPath="Name"
                       IsSynchronizedWithCurrentItem="True" Height="24" />
+            <StackPanel Name="PaperPanel">
+                <Label Target="{Binding ElementName=PaperCombo}" Name="PaperLabel" Foreground="{StaticResource ControlDefaultForeground}">P_aper</Label>
+                <ComboBox Name="PaperCombo" ItemsSource="{Binding PaperOptions}" SelectedValue="{Binding SelectedPaper}"
+                          SelectedValuePath="Value" DisplayMemberPath="Name" Height="24" />
+            </StackPanel>
 
             <TabControl Name="PrinterTabControl" x:FieldModifier="public" Height="230" Margin="0 20 0 10" Background="{DynamicResource {x:Static SystemColors.WindowBrush}}" BorderThickness="0 1 0 0">
                 <TabItem Name="MetadataTab" Header="Metadata" x:FieldModifier="public">

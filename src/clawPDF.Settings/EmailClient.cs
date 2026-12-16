@@ -80,7 +80,13 @@ namespace clawSoft.clawPDF.Core.Settings
         /// <summary>
         ///     E-mail program: Auto, ClassicOutlook, NewOutlook (draft file) or Mapi
         /// </summary>
-        public string ClientType { get; set; }
+        public string ClientType
+        {
+            get => _clientType;
+            set => _clientType = string.IsNullOrEmpty(value) ? "Auto" : value;
+        }
+
+        private string _clientType = "Auto";
 
         private void Init()
         {

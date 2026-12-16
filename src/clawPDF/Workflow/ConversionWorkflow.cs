@@ -156,6 +156,17 @@ namespace clawSoft.clawPDF.Workflow
             if (Cancel)
                 return;
 
+            // paper from the library (stationery): use the PDF from the library folder as background.
+            // Work on a copy, so that the stored profile is not changed.
+            if (Job.Profile.BackgroundPage.Enabled && !string.IsNullOrWhiteSpace(Job.Profile.BackgroundPage.Stationery))
+            {
+                Job.Profile = Job.Profile.Copy();
+                if (!StationeryLibrary.ApplyTo(Job.Profile))
+                    Logger.Error("The paper \"" + Job.Profile.BackgroundPage.Stationery + "\" could not be resolved");
+                else
+                    Logger.Info("Paper \"" + Job.Profile.BackgroundPage.Stationery + "\": " + Job.Profile.BackgroundPage.File);
+            }
+
             var preCheck = ProfileChecker.ProfileCheck(Job.Profile);
             if (!EvaluateActionResult(preCheck))
                 return;
