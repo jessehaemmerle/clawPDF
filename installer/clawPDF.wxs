@@ -11,7 +11,8 @@
       -ext WixToolset.UI.wixext -ext WixToolset.Netfx.wixext -o clawPDF_setup.msi
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <Package Name="clawPDF $(var.Version)"
            Manufacturer="clawPDF (security fork)"
@@ -22,6 +23,15 @@
            Language="1033">
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of clawPDF is already installed." />
+
+    <!-- A running clawPDF keeps files of the install folder open. Close it before the files are
+         validated: ask politely first, terminate it after 5 seconds. Windows Restart Manager is
+         disabled, because its "files in use" negotiation could hang the installation at
+         "validating" (e.g. with several clawPDF instances or a hidden dialog). -->
+    <util:CloseApplication Id="CloseClawPDF" Target="clawPDF.exe" CloseMessage="yes" EndSessionMessage="yes"
+                           TerminateProcess="1" Timeout="5" RebootPrompt="no" />
+    <util:CloseApplication Id="CloseClawPDFBridge" Target="clawPDF.Bridge.exe" TerminateProcess="1" Timeout="5" RebootPrompt="no" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="clawPDF.ico" SourceFile="$(var.PayloadDir)\clawPDF.ico" />
