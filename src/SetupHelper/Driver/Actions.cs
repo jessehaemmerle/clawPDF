@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -30,22 +31,63 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
 
         public static bool AddPrinter(string name)
         {
-            bool resultCode;
-            clawPDFInstaller installer = new clawPDFInstaller();
-            try
+            return AddPrinters(new[] { name });
+        }
+
+        /// <summary>
+        ///     Adds clawPDF printers. Printers that are already installed with the clawPDF driver count as added.
+        ///     The spooler is restarted once at the end if a printer was created.
+        /// </summary>
+        /// <returns>true if all printers are installed afterwards</returns>
+        public static bool AddPrinters(IEnumerable<string> names)
+        {
+            var installer = new clawPDFInstaller();
+            var printerHelper = new PrinterHelper();
+            var installed = printerHelper.GetclawPDFPrinters();
+            var allAdded = true;
+            var anyAdded = false;
+
+            foreach (var name in names.Select(n => (n ?? "").Trim()).Where(n => n.Length > 0)
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
             {
+                if (installed.Any(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Console.WriteLine("The clawPDF printer '" + name + "' is already installed.");
+                    continue;
+                }
+
+                if (!PrinterHelper.IsAllowedPrinterName(name))
+                {
+                    Console.WriteLine("Invalid printer name '" + name + "'.");
+                    allAdded = false;
+                    continue;
+                }
+
                 if (installer.AddCustomclawPDFPrinter(name))
                 {
-                    resultCode = true;
-                    Spooler.stop();
-                    Spooler.start();
+                    Console.WriteLine("Printer '" + name + "' added.");
+                    anyAdded = true;
                 }
                 else
-                    resultCode = false;
+                {
+                    allAdded = false;
+                }
             }
-            finally
-            { }
-            return resultCode;
+
+            if (anyAdded)
+            {
+                Spooler.stop();
+                Spooler.start();
+            }
+
+            return allAdded;
+        }
+
+        /// <summary>Splits a list of printer names separated by commas (a comma cannot be part of a printer name)</summary>
+        public static string[] SplitPrinterNames(string names)
+        {
+            return (names ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(n => n.Trim()).Where(n => n.Length > 0).ToArray();
         }
 
         public static bool RemovePrinter(string name)
@@ -126,18 +168,28 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
 
         public static bool UninstallclawPDFPrinter()
         {
-            bool printerUninstalled;
+            return UninstallclawPDFPrinter(false);
+        }
+
+        /// <param name="removeAllPrinters">
+        ///     Also remove the further printers that use the clawPDF driver (when clawPDF is uninstalled;
+        ///     before an update they are kept)
+        /// </param>
+        public static bool UninstallclawPDFPrinter(bool removeAllPrinters)
+        {
             clawPDFInstaller installer = new clawPDFInstaller();
-            try
+
+            if (removeAllPrinters)
             {
-                if (installer.UninstallclawPDFPrinter())
-                    printerUninstalled = true;
-                else
-                    printerUninstalled = true;
+                foreach (var printer in new PrinterHelper().GetclawPDFPrinters())
+                {
+                    if (installer.DeleteCustomclawPDFPrinter(printer))
+                        Console.WriteLine("Printer '" + printer + "' removed.");
+                }
             }
-            finally
-            { }
-            return printerUninstalled;
+
+            installer.UninstallclawPDFPrinter();
+            return true;
         }
     }
 }

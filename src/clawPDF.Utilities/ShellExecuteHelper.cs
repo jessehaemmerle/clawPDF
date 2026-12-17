@@ -15,6 +15,12 @@ namespace clawSoft.clawPDF.Utilities
     {
         public ShellExecuteResult RunAsAdmin(string path, string arguments)
         {
+            return RunAsAdmin(path, arguments, 10000);
+        }
+
+        /// <param name="timeoutMilliseconds">How long to wait for the program to finish</param>
+        public ShellExecuteResult RunAsAdmin(string path, string arguments, int timeoutMilliseconds)
+        {
             var psi = new ProcessStartInfo();
 
             psi.FileName = path;
@@ -36,7 +42,8 @@ namespace clawSoft.clawPDF.Utilities
                 if (process == null)
                     return ShellExecuteResult.Failed;
 
-                process.WaitForExit(10000);
+                if (!process.WaitForExit(timeoutMilliseconds))
+                    return ShellExecuteResult.Failed;
 
                 return process.ExitCode == 0
                     ? ShellExecuteResult.Success

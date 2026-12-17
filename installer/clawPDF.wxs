@@ -84,6 +84,13 @@
     <CustomAction Id="RollbackComUnregister" FileRef="SetupHelperExe" ExeCommand="/ComInterface=Unregister" Execute="rollback" Impersonate="no" Return="ignore" />
     <CustomAction Id="ComUnregister" FileRef="SetupHelperExe" ExeCommand="/ComInterface=Unregister" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="DriverRemove" FileRef="SetupHelperExe" ExeCommand="/Driver=Remove" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="DriverRemoveAll" FileRef="SetupHelperExe" ExeCommand="/Driver=Remove /AllPrinters" Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <!-- Further printers for central deployment (Intune, GPO), comma separated, e.g.
+         msiexec /i clawPDF.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn
+         Printers that already exist are kept. -->
+    <Property Id="PRINTERS" Secure="yes" />
+    <CustomAction Id="AddPrinters" FileRef="SetupHelperExe" ExeCommand="/Printer=Add /Name=&quot;[PRINTERS]&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
 
     <InstallExecuteSequence>
       <!-- install / repair -->
@@ -92,9 +99,12 @@
       <Custom Action="DriverRemoveBeforeAdd" After="RollbackDriverRemove" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="DriverAdd" After="DriverRemoveBeforeAdd" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="ComRegister" After="DriverAdd" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="AddPrinters" After="ComRegister" Condition="PRINTERS AND NOT REMOVE~=&quot;ALL&quot;" />
 
-      <!-- uninstall (also when a newer version replaces this one) -->
-      <Custom Action="DriverRemove" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot;" />
+      <!-- uninstall: removes every clawPDF printer. When a newer version replaces this one
+           (UPGRADINGPRODUCTCODE), only the driver is refreshed and further printers stay. -->
+      <Custom Action="DriverRemoveAll" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="DriverRemove" After="DriverRemoveAll" Condition="REMOVE~=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE" />
       <Custom Action="ComUnregister" After="DriverRemove" Condition="REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 

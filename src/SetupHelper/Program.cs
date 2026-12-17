@@ -37,7 +37,8 @@ namespace clawSoft.clawPDF.SetupHelper
                             break;
 
                         case "remove":
-                            Actions.UninstallclawPDFPrinter();
+                            // /AllPrinters: uninstall, also removes the further clawPDF printers
+                            Actions.UninstallclawPDFPrinter(clp.HasArgument("AllPrinters"));
                             break;
 
                         default:
@@ -61,11 +62,14 @@ namespace clawSoft.clawPDF.SetupHelper
                     switch (clp.GetArgument("Printer").ToLower())
                     {
                         case "add":
-                            Actions.AddPrinter(name);
+                            // several printers can be given separated by commas
+                            if (!Actions.AddPrinters(Actions.SplitPrinterNames(name)))
+                                Environment.ExitCode = 1;
                             break;
 
                         case "remove":
-                            Actions.RemovePrinter(name);
+                            if (!Actions.RemovePrinter(name))
+                                Environment.ExitCode = 1;
                             break;
 
                         default:
@@ -143,7 +147,7 @@ namespace clawSoft.clawPDF.SetupHelper
             Console.WriteLine("SetupHelper " + Assembly.GetExecutingAssembly().GetName().Version);
             Console.WriteLine();
             Console.WriteLine("usage:");
-            Console.WriteLine("SetupHelper.exe [/Printer=Add|Remove /Name=Printer] [/FileExtensions=Add|Remove] [/ComInterface=Register|Unregister]");
+            Console.WriteLine("SetupHelper.exe [/Driver=Add|Remove [/AllPrinters]] [/Printer=Add|Remove /Name=Printer[,Printer2,...]] [/FileExtensions=Add|Remove] [/ComInterface=Register|Unregister]");
         }
 
         private static void AddExplorerIntegration()

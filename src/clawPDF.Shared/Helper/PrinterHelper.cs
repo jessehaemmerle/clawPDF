@@ -22,6 +22,10 @@ namespace clawSoft.clawPDF.Shared.Helper
 
             var printers = new List<string>();
 
+            // null if the spooler could not be asked (e.g. while it restarts)
+            if (printerInfos == null)
+                return printers;
+
             foreach (var printer in printerInfos)
                 if (printer.pDriverName.Equals("clawPDF Virtual Printer", StringComparison.OrdinalIgnoreCase))
                     printers.Add(printer.pPrinterName);
@@ -84,13 +88,31 @@ namespace clawSoft.clawPDF.Shared.Helper
         }
 
         /// <summary>
+        ///     Checks the characters of a printer name: Windows does not allow commas and backslashes, and quotes
+        ///     or control characters could break the command line of the setup helper.
+        /// </summary>
+        public static bool IsAllowedPrinterName(string printerName)
+        {
+            if (string.IsNullOrWhiteSpace(printerName) || printerName.Length > 220)
+                return false;
+            if (printerName.Trim() != printerName)
+                return false;
+
+            foreach (var c in printerName)
+                if (c == ',' || c == '\\' || c == '"' || char.IsControl(c))
+                    return false;
+
+            return true;
+        }
+
+        /// <summary>
         ///     Function to check if the printer name is already used by another installed printer
         /// </summary>
         /// <param name="printerName">proposed name of printer</param>
         /// <returns>true if printerName is unique or false if the name is already in use</returns>
         public bool IsValidPrinterName(string printerName)
         {
-            if (string.IsNullOrWhiteSpace(printerName))
+            if (!IsAllowedPrinterName(printerName))
                 return false;
 
             foreach (string installedPrinter in PrinterSettings.InstalledPrinters)

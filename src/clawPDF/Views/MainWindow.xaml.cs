@@ -29,12 +29,18 @@ namespace clawSoft.clawPDF.Views
 
             if (window.ShowDialog() == true)
             {
-                settings.ApplicationSettings = tmpSettings;
-                settings.ApplicationProperties = tmpProperties;
-                if (!string.Equals(currentLanguage, settings.ApplicationSettings.Language,
-                    StringComparison.OrdinalIgnoreCase))
+                // Settings loaded from a file in the window (Debug tab) replaced the global settings and
+                // were edited there directly: only copy the edited values when that did not happen.
+                if (ReferenceEquals(SettingsHelper.Settings, settings))
                 {
-                    TranslationHelper.Instance.InitTranslator(settings.ApplicationSettings.Language);
+                    settings.ApplicationSettings = tmpSettings;
+                    settings.ApplicationProperties = tmpProperties;
+                }
+
+                var language = SettingsHelper.Settings.ApplicationSettings.Language;
+                if (!string.Equals(currentLanguage, language, StringComparison.OrdinalIgnoreCase))
+                {
+                    TranslationHelper.Instance.InitTranslator(language);
                     TranslationHelper.Instance.TranslatorInstance.Translate(this);
                 }
 
@@ -45,7 +51,7 @@ namespace clawSoft.clawPDF.Views
             //To include the current language it must be translated here
             TranslationHelper.Instance.TranslateProfileList(SettingsHelper.Settings.ConversionProfiles);
 
-            LoggingHelper.ChangeLogLevel(settings.ApplicationSettings.LoggingLevel);
+            LoggingHelper.ChangeLogLevel(SettingsHelper.Settings.ApplicationSettings.LoggingLevel);
         }
 
         private void ProfileSettingsButton_OnClick(object sender, RoutedEventArgs e)

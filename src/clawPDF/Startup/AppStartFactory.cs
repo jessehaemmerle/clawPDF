@@ -51,8 +51,8 @@ namespace clawSoft.clawPDF.Startup
             {
                 Console.WriteLine("Load settings");
                 var settings = SettingsHelper.CreateEmptySettings();
-                var ini = new IniStorage(Encoding.UTF8);
                 var configFile = FindConfigParameter(commandLineParser);
+                var ini = new IniStorage(SettingsHelper.DetectIniEncoding(configFile));
                 settings.LoadDataStart(ini, configFile, SettingsHelper.UpgradeSettings);
                 SettingsHelper.ApplySettings(settings);
                 SettingsHelper.SaveSettings();

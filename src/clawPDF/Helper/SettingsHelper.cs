@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using clawSoft.clawPDF.Core.Settings;
 using clawSoft.clawPDF.Core.Settings.Enums;
 using clawSoft.clawPDF.Shared.Helper;
@@ -118,20 +119,109 @@ namespace clawSoft.clawPDF.Helper
             if (!printers.Any())
                 return;
 
+            var mappings = Settings.ApplicationSettings.PrinterMappings;
+            var mapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var mapping in mappings.ToArray())
+            {
+                // printer names are not case-sensitive in Windows
+                var installed = FindPrinter(printers, mapping.PrinterName);
+
+                if (installed == null)
+                {
+                    // Remove uninstalled printers from mapping. Central mappings come back with the central
+                    // configuration once the printer is installed, a user's mapping is lost: tell why in the log.
+                    var text = "The printer '" + mapping.PrinterName +
+                               "' is not installed on this computer, its printer settings are removed. " +
+                               "Add the printer under Settings > Printers or with SetupHelper.exe /Printer=Add.";
+                    if (mapping.IsCentral)
+                        _logger.Info(text);
+                    else
+                        _logger.Warn(text);
+                    mappings.Remove(mapping);
+                    continue;
+                }
+
+                if (!mapped.Add(installed))
+                {
+                    // a second mapping for the same printer: the first one wins
+                    mappings.Remove(mapping);
+                    continue;
+                }
+
+                mapping.PrinterName = installed;
+            }
+
             //Assign DefaultProfile for all installed printers without mapped profile.
             foreach (var printer in printers)
-                if (Settings.ApplicationSettings.PrinterMappings.All(o => o.PrinterName != printer))
-                    Settings.ApplicationSettings.PrinterMappings.Add(new PrinterMapping(printer,
-                        ProfileGuids.DEFAULT_PROFILE_GUID));
-            //Remove uninstalled printers from mapping
-            foreach (var mapping in Settings.ApplicationSettings.PrinterMappings.ToArray())
-                if (printers.All(o => o != mapping.PrinterName))
-                    Settings.ApplicationSettings.PrinterMappings.Remove(mapping);
+                if (!mapped.Contains(printer))
+                    mappings.Add(new PrinterMapping(printer, ProfileGuids.DEFAULT_PROFILE_GUID));
+
             //Check primary printer
-            if (Settings.ApplicationSettings.PrinterMappings.All(o =>
-                o.PrinterName != Settings.ApplicationSettings.PrimaryPrinter))
-                Settings.ApplicationSettings.PrimaryPrinter =
-                    printerHelper.GetApplicableclawPDFPrinter("clawPDF", "clawPDF") ?? "";
+            var primaryPrinter = FindPrinter(printers, Settings.ApplicationSettings.PrimaryPrinter);
+            Settings.ApplicationSettings.PrimaryPrinter =
+                primaryPrinter ?? printerHelper.GetApplicableclawPDFPrinter("clawPDF", "clawPDF") ?? "";
+        }
+
+        private static string FindPrinter(IEnumerable<string> printers, string name)
+        {
+            var trimmed = (name ?? "").Trim();
+            return printers.FirstOrDefault(p => string.Equals(p, trimmed, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        ///     The printers of the given settings that are not installed on this computer (as clawPDF printers)
+        /// </summary>
+        public static IList<string> GetMissingPrinters(clawPDFSettings settings)
+        {
+            var printers = new PrinterHelper().GetclawPDFPrinters();
+            return settings.ApplicationSettings.PrinterMappings
+                .Select(m => (m.PrinterName ?? "").Trim())
+                .Where(n => n.Length > 0 && FindPrinter(printers, n) == null)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        /// <summary>
+        ///     Loads settings from an INI file (e.g. one saved under Settings > Debug). The file is read as UTF-8;
+        ///     files saved in the Windows codepage (ANSI, e.g. by an older editor) are recognised, so umlauts in
+        ///     printer and profile names survive.
+        /// </summary>
+        public static clawPDFSettings LoadSettingsFromIni(string file)
+        {
+            var settings = CreateEmptySettings();
+            settings.LoadData(new IniStorage(DetectIniEncoding(file)), file, UpgradeSettings);
+            return settings;
+        }
+
+        /// <summary>UTF-16 and UTF-8 (with or without BOM) are kept, anything that is not valid UTF-8 is ANSI</summary>
+        public static Encoding DetectIniEncoding(string file)
+        {
+            byte[] bytes;
+            try
+            {
+                bytes = File.ReadAllBytes(file);
+            }
+            catch (Exception)
+            {
+                return Encoding.UTF8;
+            }
+
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+                return Encoding.Unicode;
+            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+                return Encoding.BigEndianUnicode;
+
+            try
+            {
+                new UTF8Encoding(false, true).GetString(bytes);
+                return Encoding.UTF8;
+            }
+            catch (DecoderFallbackException)
+            {
+                _logger.Info("The file " + file + " is not UTF-8 encoded, it is read with the Windows codepage");
+                return Encoding.Default;
+            }
         }
 
         /// <summary>

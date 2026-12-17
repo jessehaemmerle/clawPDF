@@ -120,7 +120,8 @@ jobs:
       - name: Smoke test - install
         run: |
           $msi = (Get-ChildItem dist\*.msi).FullName
-          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
+          # PRINTERS: further printers for central deployment
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" PRINTERS=`"clawPDF Rechnung,clawPDF Briefpapier`" /qn /norestart /l*v `"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) {
             Get-Content "$env:RUNNER_TEMP\install.log" -Tail 100
             Write-Host "::error title=Install::msiexec exit code $($p.ExitCode)"
@@ -128,6 +129,11 @@ jobs:
           }
           $printer = Get-Printer -Name clawPDF -ErrorAction SilentlyContinue
           if (-not $printer) { Write-Host "::error title=Install::printer 'clawPDF' was not created"; exit 1 }
+          $all = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
+          Write-Host "::notice title=Printers::$all"
+          foreach ($name in 'clawPDF Rechnung', 'clawPDF Briefpapier') {
+            if (-not (Get-Printer -Name $name -ErrorAction SilentlyContinue)) { Write-Host "::error title=Install::PRINTERS did not create '$name'"; exit 1 }
+          }
           $port = Get-PrinterPort -Name $printer.PortName
           Write-Host "::notice title=Printer::$($printer.Name) | port $($printer.PortName) ($($port.Description)) | driver $($printer.DriverName)"
           $dir = "${env:ProgramFiles(x86)}\clawPDF"
@@ -152,6 +158,19 @@ jobs:
           Write-Host "::notice title=Print test::spool files: [$list] | queue: [$jobs] | processes: [$procs]"
           if (-not $found) { exit 1 }
 
+      # Every installation and update first removes the driver and then adds it again. With further
+      # clawPDF printers the removal is only partial: the re-installation must still succeed and
+      # restore the printer 'clawPDF' without touching the other printers.
+      - name: Smoke test - driver re-installation keeps all printers
+        run: |
+          $helper = "${env:ProgramFiles(x86)}\clawPDF\SetupHelper.exe"
+          $before = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name | Sort-Object) -join ', '
+          Start-Process $helper -ArgumentList '/Driver=Remove' -Wait
+          Start-Process $helper -ArgumentList '/Driver=Add' -Wait
+          $after = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name | Sort-Object) -join ', '
+          Write-Host "::notice title=Driver re-installation::before [$before] after [$after]"
+          if ($before -ne $after) { Write-Host "::error title=Driver re-installation::printers changed"; exit 1 }
+
       - name: Smoke test - uninstall
         run: |
           Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -163,7 +182,9 @@ jobs:
             exit 1
           }
           if (Get-Printer -Name clawPDF -ErrorAction SilentlyContinue) { Write-Host "::error title=Uninstall::printer still present"; exit 1 }
-          Write-Host "::notice title=Uninstall::printer removed, exit code 0"
+          $left = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
+          if ($left) { Write-Host "::error title=Uninstall::printers still present: $left"; exit 1 }
+          Write-Host "::notice title=Uninstall::all clawPDF printers removed, exit code 0"
 
       # --- release: only on main, only when VERSION has no release yet ---------------------
 
@@ -183,6 +204,17 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::installing $($previous.Name) failed ($($p.ExitCode))"; exit 1 }
 
           $dir = "${env:ProgramFiles(x86)}\clawPDF"
+
+          # a further printer, created like "Settings > Printers > Add" does it
+          Start-Process "$dir\SetupHelper.exe" -ArgumentList '/Printer=Add /Name="clawPDF Rechnung"' -Wait
+          if (-not (Get-Printer -Name 'clawPDF Rechnung' -ErrorAction SilentlyContinue)) { Write-Host "::error title=Upgrade test::could not add the further printer"; exit 1 }
+
+          # what an update did with the previous version's SetupHelper (diagnostics only)
+          Start-Process "$dir\SetupHelper.exe" -ArgumentList '/Driver=Remove' -Wait
+          Start-Process "$dir\SetupHelper.exe" -ArgumentList '/Driver=Add' -Wait
+          $old = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name | Sort-Object) -join ', '
+          Write-Host "::notice title=Upgrade test::driver re-installation of $($previous.Name) with a further printer leaves [$old]"
+
           Start-Process "$dir\clawPDF.exe"
           Start-Sleep -Seconds 10
           $running = @(Get-Process clawPDF -ErrorAction SilentlyContinue).Count
@@ -200,12 +232,15 @@ jobs:
 
           $version = (Get-Item "$dir\clawPDF.exe").VersionInfo.FileVersion
           $printer = [bool](Get-Printer -Name clawPDF -ErrorAction SilentlyContinue)
-          Write-Host "::notice title=Upgrade test::$($previous.Name) -> $version with $running clawPDF instance(s) running, printer present: $printer"
-          if (-not $printer) { exit 1 }
+          $further = [bool](Get-Printer -Name 'clawPDF Rechnung' -ErrorAction SilentlyContinue)
+          Write-Host "::notice title=Upgrade test::$($previous.Name) -> $version with $running clawPDF instance(s) running, printer 'clawPDF' present: $printer, further printer present: $further"
+          if (-not $printer -or -not $further) { exit 1 }
 
           Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
           $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::uninstall failed ($($p.ExitCode))"; exit 1 }
+          $left = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
+          if ($left) { Write-Host "::error title=Upgrade test::printers left after uninstall: $left"; exit 1 }
 
       - name: Check whether a release is due
         id: release

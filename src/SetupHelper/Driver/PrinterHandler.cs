@@ -232,11 +232,22 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 newMonitor.pName = PORTMONITOR;
                 newMonitor.pEnvironment = ENVIRONMENT;
                 newMonitor.pDLLName = MONITORDLL;
-                if (!AddPortMonitor(newMonitor))
-                    Console.WriteLine(String.Format("Could not add port monitor {0}", PORTMONITOR) + Environment.NewLine +
-                                              String.Format(WIN32ERROR, Marshal.GetLastWin32Error().ToString()));
-                else
+                if (AddPortMonitor(newMonitor))
                     monitorAdded = true;
+                else
+                {
+                    var addMonitorError = Marshal.GetLastWin32Error();
+                    if (DoesMonitorExist(PORTMONITOR))
+                    {
+                        // Still registered, e.g. because further clawPDF printers kept it in use during an
+                        // update: keep using it (the new DLL was copied above and is loaded by the spooler)
+                        Console.WriteLine(String.Format("Port monitor {0} already installed.", PORTMONITOR));
+                        monitorAdded = true;
+                    }
+                    else
+                        Console.WriteLine(String.Format("Could not add port monitor {0}", PORTMONITOR) + Environment.NewLine +
+                                                  String.Format(WIN32ERROR, addMonitorError.ToString()));
+                }
                 //}
                 //else
                 //{
@@ -506,7 +517,8 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                         {
                             Console.WriteLine("Printer driver installed.");
                             undoInstallActions.Push(this.DeleteclawPDFPrinter);
-                            if (AddclawPDFPrinter())
+                            // the printer may still exist when its removal before an update failed
+                            if (AddclawPDFPrinter() || IsclawPDFPrinterInstalled())
                             {
                                 Console.WriteLine("Virtual printer installed.");
                                 undoInstallActions.Push(this.RemoveclawPDFPortConfig);

@@ -215,6 +215,7 @@ namespace clawSoft.clawPDF.ViewModels.UserControls
                 _printerMappings.ObservableCollection.CollectionChanged += PrinterMappings_OnCollectionChanged;
                 _printerMappingView = CollectionViewSource.GetDefaultView(_printerMappings.ObservableCollection);
                 _printerMappingView.CurrentChanged += PrinterMappingView_OnCurrentChanged;
+                UpdateInstalledState();
             }
 
             RaisePropertyChanged("PrinterMappings");
@@ -235,15 +236,40 @@ namespace clawSoft.clawPDF.ViewModels.UserControls
 
         private void AddPrintercommandExecute(object o)
         {
-
             var printerName = AddPrinterAction();
 
             if (!string.IsNullOrWhiteSpace(printerName))
-                PrinterMappings.Add(
-                    new PrinterMappingWrapper(new PrinterMapping(printerName, ProfileGuids.DEFAULT_PROFILE_GUID),
-                        ConversionProfiles));
+            {
+                // a printer from a loaded settings file may already be listed: keep its settings
+                var existing = PrinterMappings.FirstOrDefault(m =>
+                    string.Equals(m.PrinterName, printerName, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
+                    existing.PrinterName = printerName;
+                else
+                    PrinterMappings.Add(
+                        new PrinterMappingWrapper(new PrinterMapping(printerName, ProfileGuids.DEFAULT_PROFILE_GUID),
+                            ConversionProfiles));
+            }
 
             UpdatePrinterCollectionViews();
+        }
+
+        private bool IsPrinterInstalled(string printerName)
+        {
+            // without a printer list (spooler not reachable) nothing is marked
+            if (_clawPdfPrinters == null || _clawPdfPrinters.Count == 0)
+                return true;
+
+            return _clawPdfPrinters.Any(p => string.Equals(p, (printerName ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void UpdateInstalledState()
+        {
+            if (_printerMappings == null)
+                return;
+
+            foreach (var wrapper in _printerMappings.ObservableCollection)
+                wrapper.IsInstalled = IsPrinterInstalled(wrapper.PrinterName);
         }
 
         private void DeletePrinterCommandExecute(object obj)
@@ -259,6 +285,7 @@ namespace clawSoft.clawPDF.ViewModels.UserControls
         private void UpdatePrinterCollectionViews()
         {
             UpdatePrinterList();
+            UpdateInstalledState();
             CollectionViewSource.GetDefaultView(ApplicationSettings.PrinterMappings).Refresh();
             CollectionViewSource.GetDefaultView(ClawPdfPrinters).Refresh();
         }

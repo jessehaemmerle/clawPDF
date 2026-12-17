@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using clawSoft.clawPDF.Shared.Helper;
 using clawSoft.clawPDF.Shared.ViewModels;
@@ -17,11 +19,28 @@ namespace clawSoft.clawPDF.Shared.Assistants
 
         public bool AddPrinter(string printerName)
         {
-            return CallPrinterHelper("/Printer=Add /Name=\"" + printerName + "\"");
+            return AddPrinters(new[] { printerName });
+        }
+
+        /// <summary>
+        ///     Adds several clawPDF printers with one elevation (one UAC prompt, one spooler restart)
+        /// </summary>
+        /// <returns>true, if SetupHelper reported success</returns>
+        public bool AddPrinters(IEnumerable<string> printerNames)
+        {
+            var names = printerNames.Where(PrinterHelper.IsAllowedPrinterName).ToList();
+            if (names.Count == 0)
+                return false;
+
+            // a comma cannot be part of a printer name, SetupHelper splits the list there
+            return CallPrinterHelper("/Printer=Add /Name=\"" + string.Join(",", names) + "\"");
         }
 
         public bool DeletePrinter(string printerName)
         {
+            if (!PrinterHelper.IsAllowedPrinterName(printerName))
+                return false;
+
             return CallPrinterHelper("/Printer=Remove /Name=\"" + printerName + "\"");
         }
 
@@ -72,10 +91,10 @@ namespace clawSoft.clawPDF.Shared.Assistants
             CallProgramAsAdmin(setupHelperPath, arguments);
         }
 
-        private bool CallProgramAsAdmin(string path, string arguments)
+        private bool CallProgramAsAdmin(string path, string arguments, int timeoutMilliseconds = 10000)
         {
             var shellExecuteHelper = new ShellExecuteHelper();
-            var result = shellExecuteHelper.RunAsAdmin(path, arguments);
+            var result = shellExecuteHelper.RunAsAdmin(path, arguments, timeoutMilliseconds);
 
             if (result == ShellExecuteResult.RunAsWasDenied)
             {
@@ -138,7 +157,8 @@ namespace clawSoft.clawPDF.Shared.Assistants
                 }
             }
 
-            return CallProgramAsAdmin(printerHelperPath, arguments);
+            // adding printers restarts the spooler, which can take a while
+            return CallProgramAsAdmin(printerHelperPath, arguments, 120000);
         }
     }
 }

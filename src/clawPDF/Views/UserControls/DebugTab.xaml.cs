@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Windows;
 using clawSoft.clawPDF.Core.Settings;
 using clawSoft.clawPDF.Helper;
+using clawSoft.clawPDF.Shared.Assistants;
 using clawSoft.clawPDF.Shared.Helper;
 using clawSoft.clawPDF.Shared.Helper.Logging;
 using clawSoft.clawPDF.Shared.ViewModels;
@@ -157,10 +160,7 @@ namespace clawSoft.clawPDF.Views.UserControls
                 MessageWindowResponse.Yes)
                 return;
 
-            var ini = new IniStorage(Encoding.UTF8);
-
-            var settings = SettingsHelper.CreateEmptySettings();
-            settings.LoadData(ini, openFileDialog.FileName, SettingsHelper.UpgradeSettings);
+            var settings = SettingsHelper.LoadSettingsFromIni(openFileDialog.FileName);
 
             if (!SettingsHelper.CheckValidSettings(settings))
             {
@@ -175,6 +175,10 @@ namespace clawSoft.clawPDF.Views.UserControls
                 return;
             }
 
+            // the file only holds the settings of its printers: printers that do not exist on this
+            // computer are created now, otherwise their settings would be dropped at the next start
+            OfferToAddMissingPrinters(settings);
+
             SettingsHelper.ApplySettings(settings);
 
             if (UpdateSettings != null) UpdateSettings(settings);
@@ -183,6 +187,49 @@ namespace clawSoft.clawPDF.Views.UserControls
             DataContext = null;
             viewModel.ApplicationSettings = settings.ApplicationSettings;
             DataContext = viewModel;
+        }
+
+        private static void OfferToAddMissingPrinters(clawPDFSettings settings)
+        {
+            var missing = SettingsHelper.GetMissingPrinters(settings);
+            if (missing.Count == 0)
+                return;
+
+            var translator = TranslationHelper.Instance.TranslatorInstance;
+            var caption = translator.GetTranslation("ApplicationSettingsWindow", "MissingPrinters", "Missing printers");
+            var list = string.Join("\r\n", missing.Select(n => "- " + n));
+
+            var invalid = missing.Where(n => !PrinterHelper.IsAllowedPrinterName(n)).ToList();
+            var addable = missing.Except(invalid).ToList();
+
+            if (addable.Count > 0)
+            {
+                var question = translator.GetFormattedTranslation("ApplicationSettingsWindow", "MissingPrintersQuestion",
+                    "These printers from the file are not installed on this computer:\r\n\r\n{0}\r\n\r\nWithout the printer, its settings are removed the next time clawPDF starts. Do you want to add the printers now? This requires administrator rights.",
+                    list);
+                if (MessageWindow.ShowTopMost(question, caption, MessageWindowButtons.YesNo, MessageWindowIcon.Question) ==
+                    MessageWindowResponse.Yes)
+                    new UacAssistant().AddPrinters(addable);
+                else
+                    return;
+            }
+
+            // SetupHelper restarts the spooler after adding printers: give it a moment
+            var stillMissing = SettingsHelper.GetMissingPrinters(settings);
+            var stopwatch = Stopwatch.StartNew();
+            while (stillMissing.Count > 0 && addable.Count > 0 && stopwatch.ElapsedMilliseconds < 10000)
+            {
+                Thread.Sleep(1000);
+                stillMissing = SettingsHelper.GetMissingPrinters(settings);
+            }
+
+            if (stillMissing.Count == 0)
+                return;
+
+            var message = translator.GetFormattedTranslation("ApplicationSettingsWindow", "MissingPrintersFailed",
+                "These printers could not be added:\r\n\r\n{0}\r\n\r\nTheir settings are removed the next time clawPDF starts. An administrator can add them under Settings > Printers or with SetupHelper.exe /Printer=Add /Name=...",
+                string.Join("\r\n", stillMissing.Select(n => "- " + n)));
+            MessageWindow.ShowTopMost(message, caption, MessageWindowButtons.OK, MessageWindowIcon.Warning);
         }
     }
 }

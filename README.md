@@ -256,7 +256,7 @@ liegen an unterschiedlichen Stellen:
 | Was | Wie |
 |---|---|
 | Programm | MSI per Intune (Branchenspezifische App) oder GPO-Softwareinstallation |
-| Zusätzliche Drucker, z. B. „clawPDF Rechnung“ | Skript als SYSTEM: `SetupHelper.exe /Printer=Add /Name="clawPDF Rechnung"` |
+| Zusätzliche Drucker, z. B. „clawPDF Rechnung“ | MSI-Eigenschaft `PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"` oder Skript als SYSTEM: `SetupHelper.exe /Printer=Add /Name="clawPDF Rechnung,clawPDF Briefpapier"` |
 | Profile und Papier je Drucker | **zentrale Konfigurationsdatei**, siehe unten |
 | Papier-Bibliothek | Registry `HKLM\SOFTWARE\clawSoft\clawPDF`, Wert `StationeryFolder` |
 
@@ -291,6 +291,20 @@ liegen an unterschiedlichen Stellen:
 * Nur Profile und Drucker-Zuordnungen werden übernommen, keine Programmeinstellungen wie
   Sprache oder Design.
 * Keine Passwörter (SMTP/FTP) in zentralen Profilen speichern: Die Datei ist für alle lesbar.
+* **Die Drucker selbst legt die Datei nicht an.** Eine Zuordnung gilt nur, wenn es den Drucker
+  auf dem Rechner gibt. Die Drucker deshalb mit dem MSI verteilen, z. B.:
+
+  ```bat
+  msiexec /i clawPDF_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn
+  ```
+
+  Mehrere Namen werden durch Kommas getrennt. Bereits vorhandene Drucker bleiben unverändert.
+  Bei Updates bleiben die Drucker erhalten, beim Deinstallieren werden alle clawPDF-Drucker
+  entfernt.
+* Wer eine Einstellungsdatei von Hand lädt (**Einstellungen → Debug → „Einstellungen aus Datei
+  laden“**), bekommt fehlende Drucker angezeigt und kann sie direkt anlegen. Dafür sind
+  Administratorrechte nötig. Ohne Drucker werden ihre Einstellungen beim nächsten Start
+  verworfen; in der Druckerliste sind sie bis dahin mit „(nicht installiert)“ markiert.
 
 ### Netzwerkdrucker einrichten
 

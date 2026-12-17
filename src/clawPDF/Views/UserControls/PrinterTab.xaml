@@ -33,7 +33,7 @@
                     AutoGeneratingColumn="DataGrid_OnAutoGeneratingColumn">
                     <DataGrid.Columns>
                         <DataGridTextColumn x:Name="PrinterColumn" Header="Printer" Width="*" IsReadOnly="True"
-                                            Binding="{Binding PrinterName}" />
+                                            Binding="{Binding PrinterDisplayName}" />
                         <DataGridCheckBoxColumn x:Name="PrimaryColumn" Header="Primary"
                                                 Binding="{Binding IsPrimaryPrinter, Mode=OneWay}" />
                         <DataGridTemplateColumn Header="Profile" Width="*">

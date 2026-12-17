@@ -1,11 +1,9 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using clawSoft.clawPDF.Core.Settings;
 using Microsoft.Win32;
 using NLog;
-using pdfforge.DataStorage.Storage;
 
 namespace clawSoft.clawPDF.Helper
 {
@@ -74,8 +72,7 @@ namespace clawSoft.clawPDF.Helper
             clawPDFSettings central;
             try
             {
-                central = SettingsHelper.CreateEmptySettings();
-                central.LoadData(new IniStorage(Encoding.UTF8), file, SettingsHelper.UpgradeSettings);
+                central = SettingsHelper.LoadSettingsFromIni(file);
             }
             catch (Exception ex)
             {

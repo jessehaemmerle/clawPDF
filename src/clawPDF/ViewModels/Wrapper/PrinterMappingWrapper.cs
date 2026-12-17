@@ -77,9 +77,29 @@ namespace clawSoft.clawPDF.ViewModels.Wrapper
                 _printerName = value;
                 PrinterMapping.PrinterName = _printerName;
                 OnPropertyChanged("PrinterName");
+                OnPropertyChanged("PrinterDisplayName");
                 OnPropertyChanged("IsPrimaryPrinter");
             }
         }
+
+        private bool _isInstalled = true;
+
+        /// <summary>A clawPDF printer with this name exists on this computer</summary>
+        public bool IsInstalled
+        {
+            get => _isInstalled;
+            set
+            {
+                if (value == _isInstalled) return;
+                _isInstalled = value;
+                OnPropertyChanged("IsInstalled");
+                OnPropertyChanged("PrinterDisplayName");
+            }
+        }
+
+        /// <summary>The printer name, marked if the printer is not installed (its settings are dropped at the next start)</summary>
+        public string PrinterDisplayName =>
+            IsInstalled ? PrinterName : PrinterName + " " + Translate("NotInstalled", "(not installed)");
 
         public ConversionProfile Profile
         {

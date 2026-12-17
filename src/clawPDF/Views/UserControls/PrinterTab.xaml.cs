@@ -1,4 +1,6 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Diagnostics;
+using System.Linq;
 using System.ServiceProcess;
 using System.Threading;
 using System.Windows;
@@ -51,10 +53,25 @@ namespace clawSoft.clawPDF.Views.UserControls
             var helper = new PrinterActionsAssistant();
 
             string printerName;
-            helper.AddPrinter(out printerName);
+            var added = helper.AddPrinter(out printerName);
             WaitForPrintSpooler();
 
-            return printerName;
+            if (string.IsNullOrWhiteSpace(printerName))
+                return null;
+
+            // Only list the printer if it really exists now: the elevation may have been cancelled or refused,
+            // and a listed printer that does not exist is dropped again at the next start.
+            for (var i = 0; i < (added ? 10 : 1); i++)
+            {
+                var installed = _printerHelper.GetclawPDFPrinters()
+                    .FirstOrDefault(p => string.Equals(p, printerName, StringComparison.OrdinalIgnoreCase));
+                if (installed != null)
+                    return installed;
+                if (added)
+                    Thread.Sleep(1000);
+            }
+
+            return null;
         }
 
         private void DeletePrinterAction(PrinterMappingWrapper printerMapping)
