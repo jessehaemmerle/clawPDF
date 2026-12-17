@@ -27,6 +27,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <vector>
 #include <Shlobj.h>
 #include <aclapi.h>
+#include <wtsapi32.h>
+#pragma comment(lib, "wtsapi32.lib")
 #include <limits.h>
 #include "..\common\autoclean.h"
 #include "..\common\defs.h"
@@ -1157,63 +1159,140 @@ DWORD CPort::CreateOutputPath()
 	return dwRet;
 }
 
+//-------------------------------------------------------------------------------------
+//A token is only usable to write into the user's profile if it is a normal user token:
+//at least medium integrity, not restricted and not an AppContainer. Browser and app
+//sandboxes (Edge, Chrome, Teams, ...) run processes of the user with tokens that may not
+//create files in the profile, which led to "access denied" print jobs.
+static BOOL IsUsableUserToken(HANDLE hToken)
+{
+	if (IsTokenRestricted(hToken))
+		return FALSE;
+
+	DWORD isAppContainer = 0;
+	DWORD cb = 0;
+	if (GetTokenInformation(hToken, TokenIsAppContainer, &isAppContainer, sizeof(isAppContainer), &cb) && isAppContainer)
+		return FALSE;
+
+	BYTE buffer[256];
+	if (!GetTokenInformation(hToken, TokenIntegrityLevel, buffer, sizeof(buffer), &cb))
+		return FALSE;
+
+	PTOKEN_MANDATORY_LABEL pLabel = (PTOKEN_MANDATORY_LABEL)buffer;
+	PUCHAR pCount = GetSidSubAuthorityCount(pLabel->Label.Sid);
+	if (!pCount || *pCount == 0)
+		return FALSE;
+
+	DWORD integrity = *GetSidSubAuthority(pLabel->Label.Sid, (DWORD)(*pCount - 1));
+	return integrity >= SECURITY_MANDATORY_MEDIUM_RID;
+}
+
+//-------------------------------------------------------------------------------------
+//Token of the interactive Windows session of the user (the token used for programs on the
+//user's desktop). The spooler runs as LocalSystem and may call WTSQueryUserToken.
+static HANDLE GetSessionTokenForUser(LPCWSTR pUsername)
+{
+	HANDLE hResult = NULL;
+	PWTS_SESSION_INFOW pSessions = NULL;
+	DWORD nSessions = 0;
+
+	if (!WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &pSessions, &nSessions))
+		return NULL;
+
+	//prefer an active session, then any other session of the user (e.g. disconnected RDP)
+	for (int pass = 0; pass < 2 && hResult == NULL; pass++)
+	{
+		for (DWORD i = 0; i < nSessions && hResult == NULL; i++)
+		{
+			if ((pass == 0) != (pSessions[i].State == WTSActive))
+				continue;
+
+			LPWSTR pSessionUser = NULL;
+			DWORD cbUser = 0;
+			if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, pSessions[i].SessionId, WTSUserName, &pSessionUser, &cbUser))
+				continue;
+
+			if (pSessionUser && _wcsicmp(pSessionUser, pUsername) == 0)
+			{
+				HANDLE hImpersonation = NULL;
+				if (WTSQueryUserToken(pSessions[i].SessionId, &hImpersonation))
+				{
+					HANDLE hPrimary = NULL;
+					if (DuplicateTokenEx(hImpersonation, MAXIMUM_ALLOWED, NULL, SecurityImpersonation, TokenPrimary, &hPrimary))
+					{
+						if (IsUsableUserToken(hPrimary))
+							hResult = hPrimary;
+						else
+							CloseHandle(hPrimary);
+					}
+					CloseHandle(hImpersonation);
+				}
+			}
+
+			if (pSessionUser)
+				WTSFreeMemory(pSessionUser);
+		}
+	}
+
+	WTSFreeMemory(pSessions);
+	return hResult;
+}
+
 /*
 Copyright (C) 1997-2012, Ghostgum Software Pty Ltd.  All rights reserved.
 This code (get_token_for_user) is part of RedMon (redmon.c).
+Changed: the session token is preferred, all processes are searched (not only the first 128),
+and only normal user tokens are accepted (no sandboxed, restricted or low integrity tokens).
 */
 HANDLE CPort::get_token_for_user(LPCTSTR pUsername)
 {
-	DWORD dwProcesses[128], dwProcs;
-	HANDLE hToken, hFullToken = NULL;
-
 	/* no user */
-	if (pUsername == NULL)
+	if (pUsername == NULL || *pUsername == L'\0')
 		return NULL;
 
+	HANDLE hSessionToken = GetSessionTokenForUser(pUsername);
+	if (hSessionToken != NULL)
+	{
+		g_pLog->Log(LOGLEVEL_ALL, L" User token: Windows session of %s", pUsername);
+		return hSessionToken;
+	}
+
+	HANDLE hToken, hFullToken = NULL;
+	std::vector<DWORD> dwProcesses(4096);
+	DWORD dwProcs = 0;
+
 	/* Go over the list for running processes, and find one which */
-	/* has the same user */
-	if (EnumProcesses(dwProcesses, sizeof(DWORD) * 128, &dwProcs)) {
-		DWORD i;
-		for (i = 0; (hFullToken == NULL) && (i < min(dwProcs, 128)); i++) {
+	/* has the same user and a normal (not sandboxed) token */
+	if (EnumProcesses(&dwProcesses[0], (DWORD)(sizeof(DWORD) * dwProcesses.size()), &dwProcs)) {
+		DWORD nProcs = dwProcs / sizeof(DWORD);
+		for (DWORD i = 0; (hFullToken == NULL) && (i < nProcs); i++) {
 			HANDLE hProc =
-				OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+				OpenProcess(PROCESS_QUERY_INFORMATION,
 					FALSE, dwProcesses[i]);
 			if (hProc != NULL) {
 				if (OpenProcessToken(hProc, TOKEN_READ, &hToken)) {
 					TOKEN_USER* pTU;
-					DWORD dw;
+					DWORD dw = 0;
 					GetTokenInformation(hToken, TokenUser, NULL, 0, &dw);
-					if (dw > 0) {
+					if (dw > 0 && IsUsableUserToken(hToken)) {
 						HGLOBAL hglobal = GlobalAlloc(GPTR, dw);
 						pTU = (TOKEN_USER*)GlobalLock(hglobal);
 						if (GetTokenInformation(hToken, TokenUser, pTU,
 							dw, &dw)) {
-							TCHAR cName[255], cDomain[255];
-							DWORD dwName = 255, dwDomain = 255;
+							WCHAR cName[256], cDomain[256];
+							DWORD dwName = 256, dwDomain = 256;
 							SID_NAME_USE use;
-							if (LookupAccountSid(NULL, pTU->User.Sid, cName,
+							if (LookupAccountSidW(NULL, pTU->User.Sid, cName,
 								&dwName, cDomain, &dwDomain, &use)) {
-								if (_tcscmp(cName, pUsername) == 0) {
+								if (_wcsicmp(cName, pUsername) == 0) {
 									HANDLE hTemp;
 									/* Found a process of the same user */
 									/* Create a token */
 									if (OpenProcessToken(hProc,
-										STANDARD_RIGHTS_REQUIRED |
 										TOKEN_ASSIGN_PRIMARY |
 										TOKEN_DUPLICATE |
 										TOKEN_IMPERSONATE |
-										TOKEN_QUERY |
-										TOKEN_QUERY_SOURCE |
-										TOKEN_ADJUST_PRIVILEGES |
-										TOKEN_ADJUST_GROUPS |
-										TOKEN_ADJUST_DEFAULT, &hTemp)) {
-										SECURITY_ATTRIBUTES saAttr;
-										/* Set the bInheritHandle flag so */
-										/* pipe handles are inherited. */
-										saAttr.nLength =
-											sizeof(SECURITY_ATTRIBUTES);
-										saAttr.bInheritHandle = TRUE;
-										saAttr.lpSecurityDescriptor = NULL;
+										TOKEN_QUERY, &hTemp)) {
 										if (!DuplicateTokenEx(hTemp,
 											MAXIMUM_ALLOWED, NULL,
 											SecurityImpersonation,
@@ -1235,6 +1314,11 @@ HANDLE CPort::get_token_for_user(LPCTSTR pUsername)
 			}
 		}
 	}
+
+	if (hFullToken)
+		g_pLog->Log(LOGLEVEL_ALL, L" User token: process of %s", pUsername);
+	else
+		g_pLog->Log(LOGLEVEL_ERRORS, L" No usable token found for user %s", pUsername);
 
 	/* When we got here, there's either a user token or NULL */
 	return hFullToken;
