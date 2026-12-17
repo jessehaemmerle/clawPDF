@@ -241,8 +241,17 @@ jobs:
           $previous = Get-ChildItem previous\*.msi -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $previous) { Write-Host "::notice title=Upgrade test::no previous release, skipped"; exit 0 }
 
-          $p = Start-Process msiexec.exe -ArgumentList "/i `"$($previous.FullName)`" /qn /norestart" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::installing $($previous.Name) failed ($($p.ExitCode))"; exit 1 }
+          # Releases up to 0.9.16 can fail to install at random: their port monitor sometimes crashes
+          # the spooler when it is loaded (fixed in 0.9.16.1). Such a failure is rolled back by the
+          # installer, so it is simply tried again. Without a previous version only the comparison
+          # is skipped, the new build is still tested on its own.
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$($previous.FullName)`" /qn /norestart" -Wait -PassThru
+            if ($p.ExitCode -eq 0) { break }
+            Write-Host "::warning title=Upgrade test::installing $($previous.Name) failed ($($p.ExitCode)), attempt $attempt of 3"
+            Start-Sleep -Seconds 15
+          }
+          if ($p.ExitCode -ne 0) { Write-Host "::warning title=Upgrade test::$($previous.Name) could not be installed, comparison with the previous release skipped"; exit 0 }
           "PREVIOUS_MSI=$($previous.Name)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
           $dir = "${env:ProgramFiles(x86)}\clawPDF"
