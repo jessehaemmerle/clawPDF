@@ -119,6 +119,7 @@ jobs:
       # printer and remove it again on uninstall. Results are also written as annotations.
       - name: Smoke test - install
         run: |
+          "TESTS_STARTED=$((Get-Date).ToString('o'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           $msi = (Get-ChildItem dist\*.msi).FullName
           # PRINTERS: further printers for central deployment
           $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -182,6 +183,35 @@ jobs:
           Write-Host "::notice title=Driver re-installation::before [$before] after [$after] in $seconds s (exit codes $($remove.ExitCode), $($add.ExitCode))"
           if ($add.ExitCode -ne 0) { Write-Host "::error title=Driver re-installation::SetupHelper /Driver=Add failed"; exit 1 }
           if ($before -ne $after) { Write-Host "::error title=Driver re-installation::printers changed"; exit 1 }
+
+      # The port monitor is loaded into and unloaded from the running spooler, with a print job in
+      # between (a used port has a write thread). The spooler must survive that every time.
+      - name: Stress test - port monitor is loaded and unloaded
+        run: |
+          $dir = "${env:ProgramFiles(x86)}\clawPDF"
+          $helper = "$dir\SetupHelper.exe"
+          $started = Get-Date
+          $failed = 0
+          for ($i = 1; $i -le 6; $i++) {
+            "clawPDF stress test $i" | Out-Printer -Name clawPDF
+            Start-Sleep -Seconds 3
+            Get-Process clawPDF, clawPDF.Bridge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Process $helper -ArgumentList '/Driver=Remove /AllPrinters' -Wait
+            if (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer') { Write-Host "::error title=Stress test::round ${i}: printers left after removal"; $failed++ }
+            Start-Process $helper -ArgumentList '/Driver=Add' -Wait
+            if (-not (Get-Printer -Name clawPDF -ErrorAction SilentlyContinue)) { Write-Host "::error title=Stress test::round ${i}: printer missing after installation"; $failed++ }
+          }
+          Start-Process $helper -ArgumentList '/Printer=Add /Name="clawPDF Rechnung,clawPDF Briefpapier"' -Wait
+
+          Write-Host "---- SetupHelper.log ----"
+          Get-Content "$dir\SetupHelper.log" -Tail 120 | Write-Host
+          $retries = @(Select-String -Path "$dir\SetupHelper.log" -Pattern 'Could not add port monitor').Count
+          $stops = @(Select-String -Path "$dir\SetupHelper.log" -Pattern 'Spooler: stop took').Count
+          $crashes = @(.github\scripts\Get-SpoolerCrashes.ps1 -Since ([datetime] $env:TESTS_STARTED))
+          $crashes | ForEach-Object { Write-Host "::warning title=Spooler::$_" }
+          Write-Host "::notice title=Stress test::6 rounds in $([int]((Get-Date) - $started).TotalSeconds) s | monitor load retries in the log: $retries | spooler stops in the log: $stops | spooler crashes since the tests started: $($crashes.Count)"
+          if ($crashes | Where-Object { $_ -match 'clawmon' }) { Write-Host "::error title=Stress test::the port monitor crashed the spooler"; exit 1 }
+          if ($failed) { exit 1 }
 
       - name: Smoke test - uninstall
         run: |
@@ -355,6 +385,8 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::uninstall failed ($($p.ExitCode))"; exit 1 }
           $left = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
           if ($left) { Write-Host "::error title=Upgrade test::printers left after uninstall: $left"; exit 1 }
+          $crashes = @(.github\scripts\Get-SpoolerCrashes.ps1 -Since ([datetime] $env:TESTS_STARTED))
+          Write-Host "::notice title=Spooler::crashes and unexpected ends during all tests: $($crashes.Count) $($crashes -join ' | ')"
 
       # --- release: only on main, only when VERSION has no release yet ---------------------
 
