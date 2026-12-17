@@ -1,8 +1,10 @@
 ﻿using System;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using Microsoft.Win32;
 using clawSoft.clawPDF.SetupHelper.Driver;
+using clawSoft.clawPDF.SetupHelper.Helper;
 using clawSoft.clawPDF.Utilities;
 
 namespace clawSoft.clawPDF.SetupHelper
@@ -26,7 +28,7 @@ namespace clawSoft.clawPDF.SetupHelper
                     {
                         case "add":
 
-                            Console.WriteLine("Installation finished: " + Actions.InstallclawPDFPrinter());
+                            InstallPrinter();
                             for (int i = 0; i < 3; i++)
                             {
                                 if (Actions.IsRepairRequired())
@@ -34,7 +36,7 @@ namespace clawSoft.clawPDF.SetupHelper
                                     Console.WriteLine("No clawPDF printer found, repairing (attempt " + (i + 1) + ").");
                                     Actions.UninstallclawPDFPrinter();
                                     Actions.WaitForPrintSpooler();
-                                    Console.WriteLine("Installation finished: " + Actions.InstallclawPDFPrinter());
+                                    InstallPrinter();
                                 }
                             }
                             break;
@@ -151,6 +153,38 @@ namespace clawSoft.clawPDF.SetupHelper
             Console.WriteLine();
             Console.WriteLine("usage:");
             Console.WriteLine("SetupHelper.exe [/Driver=Add|Remove [/AllPrinters]] [/Printer=Add|Remove /Name=Printer[,Printer2,...]] [/FileExtensions=Add|Remove] [/ComInterface=Register|Unregister]");
+        }
+
+        /// <summary>
+        ///     Installs driver, port monitor and printer. While an update replaces a version up to 0.9.16,
+        ///     the old port monitor is still loaded for a moment, and it can end the spooler at random when
+        ///     the spooler starts. A call to the spooler fails then: the installation is tried again
+        ///     instead of failing the whole setup. It can be repeated safely, existing parts are kept.
+        /// </summary>
+        private static bool InstallPrinter()
+        {
+            const int attempts = 3;
+
+            for (var attempt = 1;; attempt++)
+            {
+                try
+                {
+                    var installed = Actions.InstallclawPDFPrinter();
+                    Console.WriteLine("Installation finished: " + installed);
+                    if (installed || attempt >= attempts)
+                        return installed;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("Installation failed: " + ex.Message);
+                    if (attempt >= attempts)
+                        throw;
+                }
+
+                Console.WriteLine("Trying the installation again (attempt " + (attempt + 1) + " of " + attempts + ").");
+                Thread.Sleep(2000);
+                Spooler.EnsureRunning();
+            }
         }
 
         /// <summary>
