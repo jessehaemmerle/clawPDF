@@ -30,7 +30,7 @@ jobs:
       - name: Read version
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must look like 1.2.3, got '$version'" }
+          if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw "VERSION must look like 1.2.3 or 1.2.3.4, got '$version'" }
           "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - uses: microsoft/setup-msbuild@v2
@@ -186,11 +186,10 @@ jobs:
           if ($left) { Write-Host "::error title=Uninstall::printers still present: $left"; exit 1 }
           Write-Host "::notice title=Uninstall::all clawPDF printers removed, exit code 0"
 
-      # --- release: only on main, only when VERSION has no release yet ---------------------
-
-      # Upgrade over a running clawPDF: install the latest published release, start clawPDF and
-      # install the new MSI on top. The installation must finish within the time limit.
-      - name: Smoke test - upgrade while clawPDF is running
+      # --- previous release -> new build ---------------------------------------------------------
+      # The latest published release is installed first. It is measured, then the new MSI is
+      # installed on top while clawPDF is running, and the same jobs are measured again.
+      - name: Upgrade test - install the previous release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -202,6 +201,7 @@ jobs:
 
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$($previous.FullName)`" /qn /norestart" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::installing $($previous.Name) failed ($($p.ExitCode))"; exit 1 }
+          "PREVIOUS_MSI=$($previous.Name)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
           $dir = "${env:ProgramFiles(x86)}\clawPDF"
 
@@ -209,18 +209,24 @@ jobs:
           Start-Process "$dir\SetupHelper.exe" -ArgumentList '/Printer=Add /Name="clawPDF Rechnung"' -Wait
           if (-not (Get-Printer -Name 'clawPDF Rechnung' -ErrorAction SilentlyContinue)) { Write-Host "::error title=Upgrade test::could not add the further printer"; exit 1 }
 
-          # what an update did with the previous version's SetupHelper (diagnostics only)
-          Start-Process "$dir\SetupHelper.exe" -ArgumentList '/Driver=Remove' -Wait
-          Start-Process "$dir\SetupHelper.exe" -ArgumentList '/Driver=Add' -Wait
-          $old = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name | Sort-Object) -join ', '
-          Write-Host "::notice title=Upgrade test::driver re-installation of $($previous.Name) with a further printer leaves [$old]"
+      - name: Measure print jobs - previous release
+        if: env.PREVIOUS_MSI != ''
+        run: .github\scripts\Measure-PrintJobs.ps1 -Label previous
 
-          Start-Process "$dir\clawPDF.exe"
-          Start-Sleep -Seconds 10
-          $running = @(Get-Process clawPDF -ErrorAction SilentlyContinue).Count
-
+      # Upgrade over a running clawPDF. The installation must finish within the time limit.
+      - name: Upgrade test - upgrade while clawPDF is running
+        run: |
+          $dir = "${env:ProgramFiles(x86)}\clawPDF"
           $msi = (Get-ChildItem dist\*.msi).FullName
           $log = "$env:RUNNER_TEMP\upgrade.log"
+
+          $running = 0
+          if ($env:PREVIOUS_MSI) {
+            Start-Process "$dir\clawPDF.exe"
+            Start-Sleep -Seconds 10
+            $running = @(Get-Process clawPDF -ErrorAction SilentlyContinue).Count
+          }
+
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$log`"" -PassThru
           if (-not $p.WaitForExit(300000)) {
             Stop-Process -Id $p.Id -Force
@@ -233,14 +239,110 @@ jobs:
           $version = (Get-Item "$dir\clawPDF.exe").VersionInfo.FileVersion
           $printer = [bool](Get-Printer -Name clawPDF -ErrorAction SilentlyContinue)
           $further = [bool](Get-Printer -Name 'clawPDF Rechnung' -ErrorAction SilentlyContinue)
-          Write-Host "::notice title=Upgrade test::$($previous.Name) -> $version with $running clawPDF instance(s) running, printer 'clawPDF' present: $printer, further printer present: $further"
-          if (-not $printer -or -not $further) { exit 1 }
-
+          $products = @(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'clawPDF*' } | ForEach-Object { "$($_.DisplayName) [$($_.DisplayVersion)]" })
+          Write-Host "::notice title=Upgrade test::$env:PREVIOUS_MSI -> $version with $running clawPDF instance(s) running, printer 'clawPDF' present: $printer, further printer present: $further, installed: $($products -join ', ')"
+          if (-not $printer) { exit 1 }
+          if ($env:PREVIOUS_MSI -and -not $further) { exit 1 }
+          # the old version must be gone, also when only the fourth part of the version changed
+          if ($products.Count -ne 1) { Write-Host "::error title=Upgrade test::expected one installed clawPDF, found $($products.Count)"; exit 1 }
           Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
+
+      # Windows PowerShell runs on the .NET Framework, like clawPDF
+      - name: Check the detection of network locations
+        shell: powershell
+        run: |
+          Add-Type -Path "${env:ProgramFiles(x86)}\clawPDF\clawPDF.Settings.dll"
+          $guard = [clawSoft.clawPDF.Core.Settings.NetworkPathGuard]
+          $expected = [ordered]@{
+            '\\server\share\folder\zentral.ini' = '\\server\share'
+            '\\server\share'                    = '\\server\share'
+            '\\192.0.2.55\clawpdf\zentral.ini'    = '\\192.0.2.55\clawpdf'
+            'C:\ProgramData\clawPDF\zentral.ini'  = $null
+            'relative\zentral.ini'                = $null
+            'Q:\not-connected\zentral.ini'        = 'Q:'
+          }
+          $failed = $false
+          foreach ($path in $expected.Keys) {
+            $root = $guard::GetNetworkRoot($path)
+            if ($root -ne $expected[$path]) { Write-Host "::error title=Network locations::$path -> '$root', expected '$($expected[$path])'"; $failed = $true }
+          }
+          cmd /c "net use Y: \\localhost\c$ >nul 2>&1"
+          $mapped = $guard::GetNetworkRoot('Y:\Windows\win.ini')
+          cmd /c "net use Y: /delete /y >nul 2>&1"
+          Write-Host "::notice title=Network locations::$($expected.Count) paths classified, mapped network drive -> '$mapped'"
+          if ($failed) { exit 1 }
+          exit 0
+
+      - name: Measure print jobs - new build
+        run: .github\scripts\Measure-PrintJobs.ps1 -Label new
+
+      # What would precompiled code (NGEN) add? Measured to decide whether the installer should do it.
+      - name: Measure print jobs - new build with native images
+        continue-on-error: true
+        run: |
+          $dir = "${env:ProgramFiles(x86)}\clawPDF"
+          $ngen = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\ngen.exe"
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          & $ngen install "$dir\clawPDF.exe" /nologo /silent | Out-Null
+          & $ngen install "$dir\clawPDF.Bridge.exe" /nologo /silent | Out-Null
+          Write-Host "::notice title=Native images::ngen install took $([int]$watch.Elapsed.TotalSeconds) s"
+          try {
+            .github\scripts\Measure-PrintJobs.ps1 -Label native -Scenarios plain, mail
+          }
+          finally {
+            & $ngen uninstall "$dir\clawPDF.exe" /nologo /silent | Out-Null
+            & $ngen uninstall "$dir\clawPDF.Bridge.exe" /nologo /silent | Out-Null
+          }
+
+      - name: Compare the measurements
+        run: |
+          $file = "$env:RUNNER_TEMP\clawbench\results.jsonl"
+          $all = @(Get-Content $file | ForEach-Object { $_ | ConvertFrom-Json })
+          $rows = @('| Scenario | Version | PDF after (ms) | Finished after (ms) | Jobs | PDF bytes |', '|---|---|---|---|---|---|')
+          foreach ($r in $all | Where-Object { $_.scenario -ne 'mail-result' } | Sort-Object scenario, label) {
+            $rows += "| $($r.scenario) | $($r.label) | $($r.pdfMedian) ($($r.pdfMin)-$($r.pdfMax)) | $($r.exitMedian) ($($r.exitMin)-$($r.exitMax)) | $($r.runs) | $($r.pdfBytes) |"
+          }
+          $rows | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          $rows | Write-Host
+
+          $failed = $false
+          foreach ($scenario in 'plain', 'paper', 'mail', 'unreachable') {
+            $old = $all | Where-Object { $_.label -eq 'previous' -and $_.scenario -eq $scenario }
+            $new = $all | Where-Object { $_.label -eq 'new' -and $_.scenario -eq $scenario }
+            if (-not $old -or -not $new) { continue }
+            $pdf = [int](100 - 100 * $new.pdfMedian / $old.pdfMedian)
+            $exit = [int](100 - 100 * $new.exitMedian / $old.exitMedian)
+            Write-Host "::notice title=Comparison / $scenario::PDF after $($old.pdfMedian) -> $($new.pdfMedian) ms ($pdf % less) | finished after $($old.exitMedian) -> $($new.exitMedian) ms ($exit % less)"
+            # same input, same settings: the result must have the same size (dates and ids differ by a few bytes)
+            if ([Math]::Abs($new.pdfBytes - $old.pdfBytes) -gt 0.02 * $old.pdfBytes) {
+              Write-Host "::error title=Comparison / $scenario::PDF size changed: $($old.pdfBytes) -> $($new.pdfBytes) bytes"
+              $failed = $true
+            }
+          }
+
+          $oldMail = $all | Where-Object { $_.label -eq 'previous' -and $_.scenario -eq 'mail-result' }
+          $newMail = $all | Where-Object { $_.label -eq 'new' -and $_.scenario -eq 'mail-result' }
+          if ($oldMail -and $newMail) {
+            if ($oldMail.detected -ne $newMail.detected -or $oldMail.recipients -ne $newMail.recipients) {
+              Write-Host "::error title=Comparison / mail::recipients differ. previous: $($oldMail.detected) | $($oldMail.recipients) -- new: $($newMail.detected) | $($newMail.recipients)"
+              $failed = $true
+            } else {
+              Write-Host "::notice title=Comparison / mail::same recipients as the previous release"
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Upgrade test - uninstall
+        run: |
+          Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
+          $msi = (Get-ChildItem dist\*.msi).FullName
           $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::uninstall failed ($($p.ExitCode))"; exit 1 }
           $left = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
           if ($left) { Write-Host "::error title=Upgrade test::printers left after uninstall: $left"; exit 1 }
+
+      # --- release: only on main, only when VERSION has no release yet ---------------------
 
       - name: Check whether a release is due
         id: release

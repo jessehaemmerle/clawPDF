@@ -105,27 +105,20 @@ namespace clawSoft.clawPDF.Core.Actions
         /// </summary>
         private void AddDetectedRecipients(IJob job, Email message)
         {
-            var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!string.IsNullOrWhiteSpace(message.From))
-                ignored.Add(message.From.Trim());
-
-            foreach (var paperFile in GetStationeryFiles(job))
-            {
-                try
-                {
-                    foreach (var email in ExtractEmailsFromPdf(paperFile))
-                        ignored.Add(email.Trim());
-                }
-                catch (Exception ex)
-                {
-                    _logger.Warn(ex, "Could not read the e-mail addresses of the paper " + paperFile);
-                }
-            }
-
             var detected = new List<string>();
             foreach (var file in job.OutputFiles.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
                 detected.AddRange(ExtractEmailsFromPdf(file).Select(e => e.Trim()));
             detected = detected.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            // the addresses of the papers and of the sender are only needed if the document contains addresses
+            var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (detected.Count > 0)
+            {
+                if (!string.IsNullOrWhiteSpace(message.From))
+                    ignored.Add(message.From.Trim());
+
+                AddPaperAddresses(job, ignored);
+            }
 
             var used = detected.Where(e => !ignored.Contains(e)).ToList();
             foreach (var email in used)
@@ -135,19 +128,75 @@ namespace clawSoft.clawPDF.Core.Actions
                          string.Join("; ", detected.Except(used, StringComparer.OrdinalIgnoreCase)) + "]");
         }
 
-        /// <summary>The background file of the profile and all papers of the paper library</summary>
-        private static IEnumerable<string> GetStationeryFiles(IJob job)
+        /// <summary>
+        ///     Adds the e-mail addresses printed on the papers: the paper of this job and all papers of the paper
+        ///     library. The addresses of a paper are read once and remembered until the paper file changes.
+        /// </summary>
+        private void AddPaperAddresses(IJob job, ISet<string> addresses)
         {
-            var files = new List<string>();
-            var background = job.Profile.BackgroundPage;
-            if (background.Enabled && !string.IsNullOrEmpty(background.File) && File.Exists(background.File))
-                files.Add(background.File);
-
-            foreach (var name in StationeryLibrary.GetNames())
+            PaperAddressCache cache = null;
+            try
             {
-                var file = StationeryLibrary.GetFile(name);
-                if (file != null && File.Exists(file) && !files.Contains(file, StringComparer.OrdinalIgnoreCase))
-                    files.Add(file);
+                cache = new PaperAddressCache(PaperAddressCache.DefaultFile);
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "The cache of the paper addresses is not available");
+            }
+
+            foreach (var paper in GetStationeryFiles(job))
+            {
+                try
+                {
+                    var paperAddresses = cache != null
+                        ? cache.GetAddresses(paper.File, paper.Length, paper.LastWriteTimeUtc, ExtractEmailsFromPdf)
+                        : ExtractEmailsFromPdf(paper.File);
+
+                    foreach (var email in paperAddresses)
+                        addresses.Add(email.Trim());
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Could not read the e-mail addresses of the paper " + paper.File);
+                }
+            }
+
+            if (cache != null && !cache.Save())
+                _logger.Debug("The cache of the paper addresses could not be written");
+        }
+
+        private class StationeryFile
+        {
+            public string File;
+            public long Length;
+            public DateTime LastWriteTimeUtc;
+        }
+
+        private static IEnumerable<StationeryFile> GetStationeryFiles(IJob job)
+        {
+            var files = new List<StationeryFile>();
+
+            var background = job.Profile.BackgroundPage;
+            if (background.Enabled && !string.IsNullOrEmpty(background.File))
+            {
+                try
+                {
+                    var info = new FileInfo(background.File);
+                    if (info.Exists)
+                        files.Add(new StationeryFile { File = background.File, Length = info.Length, LastWriteTimeUtc = info.LastWriteTimeUtc });
+                }
+                catch (Exception)
+                {
+                    // not a usable path: there is no paper file to read
+                }
+            }
+
+            // the listing of the library already tells size and date of every paper
+            foreach (var paper in StationeryLibrary.GetPapers())
+            {
+                var file = StationeryLibrary.GetListedFile(paper);
+                if (file != null && !files.Any(f => string.Equals(f.File, file, StringComparison.OrdinalIgnoreCase)))
+                    files.Add(new StationeryFile { File = file, Length = paper.Length, LastWriteTimeUtc = paper.LastWriteTimeUtc });
             }
 
             return files;

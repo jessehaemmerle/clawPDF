@@ -189,9 +189,16 @@ namespace clawSoft.clawPDF.Helper
         /// </summary>
         public static clawPDFSettings LoadSettingsFromIni(string file)
         {
-            var settings = CreateEmptySettings();
-            settings.LoadData(new IniStorage(DetectIniEncoding(file)), file, UpgradeSettings);
+            clawPDFSettings settings;
+            TryLoadSettingsFromIni(file, out settings);
             return settings;
+        }
+
+        /// <returns>false if the file could not be read; the settings are then empty or incomplete</returns>
+        public static bool TryLoadSettingsFromIni(string file, out clawPDFSettings settings)
+        {
+            settings = CreateEmptySettings();
+            return settings.LoadData(new IniStorage(DetectIniEncoding(file)), file, UpgradeSettings);
         }
 
         /// <summary>UTF-16 and UTF-8 (with or without BOM) are kept, anything that is not valid UTF-8 is ANSI</summary>
@@ -271,6 +278,14 @@ namespace clawSoft.clawPDF.Helper
 
             CheckGuids();
 
+            // clawPDF saves at the end of every print job. Saving deletes the whole settings key, writes
+            // it again and flushes the registry to disk: skip that if nothing changed.
+            if (StoredSettingsAreCurrent())
+            {
+                _logger.Debug("Settings are unchanged and need not be saved");
+                return;
+            }
+
             _logger.Debug("Saving settings");
             _settings.SaveData("");
 
@@ -279,6 +294,68 @@ namespace clawSoft.clawPDF.Helper
                 _logger.Trace("Profiles:");
                 foreach (var conversionProfile in _settings.ConversionProfiles) _logger.Trace(conversionProfile.Name);
             }
+        }
+
+        /// <summary>
+        ///     true if the registry holds exactly the values that saving would write. In any doubt
+        ///     (other storage, key missing, any difference or error) the answer is false and the settings are saved.
+        /// </summary>
+        private static bool StoredSettingsAreCurrent()
+        {
+            try
+            {
+                var storage = _settings.GetStorage() as RegistryStorage;
+                if (storage == null || storage.RegistryHive != RegistryHive.CurrentUser ||
+                    !string.Equals(storage.BaseKey, SETTINGS_REG_PATH, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!UserSettingsExist())
+                    return false;
+
+                var current = Data.CreateDataStorage();
+                _settings.StoreValues(current, "");
+
+                var stored = Data.CreateDataStorage();
+                var reader = new RegistryStorage(RegistryHive.CurrentUser, SETTINGS_REG_PATH);
+                reader.SetData(stored);
+                reader.ReadData("");
+
+                return HaveSameValues(current, stored);
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug(ex, "Could not compare the stored settings");
+                return false;
+            }
+        }
+
+        private static bool HaveSameValues(Data first, Data second)
+        {
+            var firstValues = Flatten(first);
+            var secondValues = Flatten(second);
+
+            if (firstValues.Count != secondValues.Count)
+                return false;
+
+            foreach (var pair in firstValues)
+            {
+                string other;
+                if (!secondValues.TryGetValue(pair.Key, out other) || !string.Equals(pair.Value, other, StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static Dictionary<string, string> Flatten(Data data)
+        {
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var section in data.GetSections())
+            foreach (var pair in data.GetValues(section))
+                values[section + pair.Key] = pair.Value ?? "";
+
+            return values;
         }
 
         /// <summary>

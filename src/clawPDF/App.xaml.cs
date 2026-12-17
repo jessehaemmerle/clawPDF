@@ -1,5 +1,7 @@
 ﻿using System;
+using System.IO;
 using System.Linq;
+using System.Runtime;
 using System.ServiceProcess;
 using System.Threading;
 using System.Windows;
@@ -24,8 +26,35 @@ namespace clawSoft.clawPDF
 
         public App()
         {
+            StartStartupProfile();
             InitializeComponent();
             Application.EnableVisualStyles();
+        }
+
+        /// <summary>
+        ///     clawPDF is started anew for every print job, and each time .NET compiles the code it runs.
+        ///     With a startup profile, .NET remembers which methods a start needs and compiles them ahead on
+        ///     the other processor cores at the next start (multicore JIT). The profile is written by .NET
+        ///     itself; if it can't be used, the start is as before.
+        /// </summary>
+        private static void StartStartupProfile()
+        {
+            try
+            {
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "clawPDF");
+                Directory.CreateDirectory(folder);
+
+                // print jobs and the main window run different code: one profile each
+                var isPrintJob = Environment.GetCommandLineArgs().Skip(1)
+                    .Any(a => a.IndexOf("InfoDataFile", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                ProfileOptimization.SetProfileRoot(folder);
+                ProfileOptimization.StartProfile(isPrintJob ? "PrintJob.startup" : "Application.startup");
+            }
+            catch (Exception)
+            {
+                // only an optimization
+            }
         }
 
         private void App_OnStartup(object sender, StartupEventArgs e)

@@ -72,6 +72,7 @@
     <Compile Include="AttachmentPage.cs" />
     <Compile Include="AutoSave.cs" />
     <Compile Include="BackgroundPage.cs" />
+    <Compile Include="NetworkPathGuard.cs" />
     <Compile Include="StationeryLibrary.cs" />
     <Compile Include="StationeryRules.cs" />
     <Compile Include="CompressColorAndGray.cs" />

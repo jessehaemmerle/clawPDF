@@ -19,6 +19,9 @@ namespace clawSoft.clawPDF.Shared.Helper
         private Translator _tmpTranslator;
         private Translator _translator;
 
+        // language of _translator as set by InitTranslator, null if it was set in another way
+        private string _loadedLanguage;
+
         public static TranslationHelper Instance => _instance ?? (_instance = new TranslationHelper());
 
         /// <summary>
@@ -62,17 +65,24 @@ namespace clawSoft.clawPDF.Shared.Helper
         /// <param name="languageName">Language to use for initialization</param>
         public void InitTranslator(string languageName, IAssemblyHelper assemblyHelper = null)
         {
+            if (string.IsNullOrEmpty(languageName))
+                languageName = "english";
+
+            // The settings are loaded twice at every start and each time the translator is initialised:
+            // the two language files are only read again if the language changed.
+            if (assemblyHelper == null && _translator != null && _tmpTranslator == null &&
+                string.Equals(_loadedLanguage, languageName, StringComparison.OrdinalIgnoreCase))
+                return;
+
             if (assemblyHelper != null)
                 _assemblyHelper = assemblyHelper;
             LanguageLoader = BuildLanguageLoader();
-
-            if (string.IsNullOrEmpty(languageName))
-                languageName = "english";
 
             var translationFile = LanguageLoader.GetTranslationFile(languageName);
 
             _translator = BuildLanguageTranslator(translationFile);
             _translator.FallbackTranslator = BuildLanguageTranslator(Path.Combine(TranslationPath, "english.ini"));
+            _loadedLanguage = languageName;
         }
 
         /// <summary>
@@ -82,6 +92,7 @@ namespace clawSoft.clawPDF.Shared.Helper
         {
             _translator = new BasicTranslator("empty", Data.CreateDataStorage());
             _languageLoader = BuildLanguageLoader();
+            _loadedLanguage = null;
         }
 
         private Translator BuildLanguageTranslator(string translationFile)

@@ -22,7 +22,11 @@
            Compressed="yes"
            Language="1033">
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of clawPDF is already installed." />
+    <!-- Windows Installer compares only the first three parts of a version. AllowSameVersionUpgrades
+         makes a release that differs in the fourth part (0.9.16 -> 0.9.16.1) replace the installed
+         one; without it both would be installed side by side. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of clawPDF is already installed."
+                  AllowSameVersionUpgrades="yes" />
 
     <!-- A running clawPDF keeps files of the install folder open. Close it before the files are
          validated: ask politely first, terminate it after 5 seconds. Windows Restart Manager is

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -44,24 +44,97 @@ namespace clawSoft.clawPDF.Core.Settings
             }
         }
 
+        /// <summary>A paper of the library with the file details that tell whether it changed</summary>
+        public class Paper
+        {
+            /// <summary>Name of the paper: the file name without extension</summary>
+            public string Name { get; set; }
+
+            /// <summary>Name of the file in the library folder</summary>
+            public string FileName { get; set; }
+
+            public long Length { get; set; }
+            public DateTime LastWriteTimeUtc { get; set; }
+        }
+
+        // The settings windows ask for the paper list for every row they draw: one listing of the folder
+        // (often a network share) is reused for a moment instead of listing it again each time.
+        private static readonly TimeSpan ListingLifetime = TimeSpan.FromSeconds(2);
+        private static readonly object ListingLock = new object();
+        private static string _listingFolder;
+        private static DateTime _listingTime;
+        private static IList<Paper> _listing;
+
         /// <summary>Names of all papers (PDF file names without extension), sorted. Empty if the folder is not available.</summary>
         public static IList<string> GetNames()
         {
+            return GetPapers().Select(p => p.Name).ToList();
+        }
+
+        /// <summary>
+        ///     All papers of the library, sorted by name. Empty if the folder is not available or (for a
+        ///     network location) does not answer in time.
+        /// </summary>
+        public static IList<Paper> GetPapers()
+        {
             var folder = Folder;
             if (string.IsNullOrEmpty(folder))
-                return new List<string>();
+                return new List<Paper>();
 
+            lock (ListingLock)
+            {
+                if (_listing != null && string.Equals(_listingFolder, folder, StringComparison.OrdinalIgnoreCase)
+                                     && DateTime.UtcNow - _listingTime < ListingLifetime)
+                    return _listing.ToList();
+            }
+
+            IList<Paper> papers;
             try
             {
-                return Directory.GetFiles(folder, "*.pdf")
-                    .Select(Path.GetFileNameWithoutExtension)
-                    .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
-                    .ToList();
+                // one listing delivers names, sizes and dates: no further access per file is needed
+                if (!NetworkPathGuard.TryRun(folder, () => ListPapers(folder), out papers))
+                    papers = new List<Paper>();
             }
             catch (Exception)
             {
-                return new List<string>();
+                papers = new List<Paper>();
             }
+
+            lock (ListingLock)
+            {
+                _listingFolder = folder;
+                _listingTime = DateTime.UtcNow;
+                _listing = papers;
+            }
+
+            return papers.ToList();
+        }
+
+        private static IList<Paper> ListPapers(string folder)
+        {
+            return new DirectoryInfo(folder).GetFiles("*.pdf")
+                .Select(f => new Paper
+                {
+                    Name = Path.GetFileNameWithoutExtension(f.Name),
+                    FileName = f.Name,
+                    Length = f.Length,
+                    LastWriteTimeUtc = f.LastWriteTimeUtc
+                })
+                .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+
+        /// <summary>
+        ///     The file that <see cref="GetFile" /> returns for the paper, or null if the listed file is not
+        ///     that file (e.g. another extension that only matched the listing)
+        /// </summary>
+        public static string GetListedFile(Paper paper)
+        {
+            var file = GetFile(paper.Name);
+            if (file == null || !string.Equals(Path.GetFileName(file), paper.FileName, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return file;
         }
 
         /// <summary>
