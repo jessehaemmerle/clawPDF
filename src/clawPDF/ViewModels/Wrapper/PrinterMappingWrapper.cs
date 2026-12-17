@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Linq;
 using clawSoft.clawPDF.Core.Settings;
 using clawSoft.clawPDF.Properties;
+using clawSoft.clawPDF.Shared.Helper;
 
 namespace clawSoft.clawPDF.ViewModels.Wrapper
 {
@@ -20,6 +21,53 @@ namespace clawSoft.clawPDF.ViewModels.Wrapper
         }
 
         public PrinterMapping PrinterMapping { get; }
+
+        public class PaperChoice
+        {
+            public string Value { get; set; }
+            public string Name { get; set; }
+        }
+
+        private static string Translate(string key, string fallback)
+        {
+            return TranslationHelper.Instance.TranslatorInstance.GetTranslation("PrinterTab", key, fallback);
+        }
+
+        public static IList<PaperChoice> GetPaperChoices()
+        {
+            var choices = new List<PaperChoice>
+            {
+                new PaperChoice { Value = "", Name = Translate("PaperAsProfile", "(as defined in the profile)") },
+                new PaperChoice { Value = StationeryLibrary.AutomaticByRules, Name = Translate("PaperAutomatic", "Automatic (by rules)") },
+                new PaperChoice { Value = StationeryLibrary.NoPaper, Name = Translate("PaperNone", "No paper") }
+            };
+            choices.AddRange(StationeryLibrary.GetNames().Select(n => new PaperChoice { Value = n, Name = n }));
+            return choices;
+        }
+
+        /// <summary>Paper for this printer (see PrinterMapping.Stationery)</summary>
+        public string Stationery
+        {
+            get => PrinterMapping.Stationery;
+            set
+            {
+                PrinterMapping.Stationery = value;
+                OnPropertyChanged("Stationery");
+                OnPropertyChanged("StationeryDisplay");
+            }
+        }
+
+        public string StationeryDisplay
+        {
+            get
+            {
+                var choice = GetPaperChoices().FirstOrDefault(c => c.Value == PrinterMapping.Stationery);
+                return choice != null ? choice.Name : PrinterMapping.Stationery;
+            }
+        }
+
+        /// <summary>The mapping is managed centrally and will be replaced at the next start</summary>
+        public bool IsCentral => PrinterMapping.IsCentral;
 
         public string PrinterName
         {

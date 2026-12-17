@@ -1,26 +1,25 @@
-**Korrektur: Installation bleibt bei „Validierung“ hängen.**
+**Neu: zentral verwaltete Profile und Papier je Drucker.**
 
-Lief clawPDF während eines Updates noch, bei mehreren Instanzen oder mit einem im Hintergrund
-wartenden Fenster, konnte der Windows Installer im Schritt „Validierung“ stehen bleiben. Er
-wartete dort darauf, dass sich die Programme mit geöffneten Dateien beenden.
+**Zentrale Profile (Gruppenrichtlinie / Intune):**
+- Die IT exportiert die gewünschten Profile und Drucker-Zuordnungen (Einstellungen → Debug →
+  „Einstellungen in Datei speichern“) und legt die Datei auf einen Share.
+- Den Pfad setzt sie maschinenweit:
+  `HKLM\SOFTWARE\Policies\clawSoft\clawPDF`, Wert `CentralConfigFile`.
+- clawPDF übernimmt diese Profile bei jedem Start *zusätzlich* zu den eigenen Profilen der
+  Benutzer. Änderungen und gelöschte Profile wirken beim nächsten Start überall.
+- Ohne Verbindung zum Share bleibt der letzte Stand erhalten.
+- Zentrale Profile sind im Profilfenster gekennzeichnet.
 
-- Der Installer beendet laufende clawPDF-Instanzen jetzt selbst, bevor er die Dateien
-  prüft: zuerst normal, nach 5 Sekunden notfalls hart.
-- Die Abfrage über den Windows-Neustart-Manager, die hängen konnte, ist abgeschaltet.
-- Der automatische Build prüft jetzt bei jedem Release, dass sich die neue Version über
-  eine laufende clawPDF-Instanz installieren lässt.
+**Papier je Drucker:**
+- Unter Einstellungen → Drucker gibt es die neue Spalte **Papier**. So legt z. B. „clawPDF
+  Briefpapier“ Briefpapier und „clawPDF Rechnung“ Rechnungspapier unter, auch mit demselben
+  Profil.
+- Das Papier des Druckers hat Vorrang vor dem Profil, eine Auswahl im Druckfenster wiederum
+  vor beidem.
+- Die Zuordnung lässt sich über die zentrale Konfiguration mitverteilen.
 
-Enthält außerdem die Korrekturen aus 0.9.11 und 0.9.12: Druckaufträge mit „Zugriff
-verweigert“, Signatur-Hinweis im Log, „Log leeren“.
+Anleitung: [README → Zentrale Verwaltung](https://github.com/jessehaemmerle/clawPDF#zentrale-verwaltung-gruppenrichtlinie--intune)
 
-**Hängt die Installation einer älteren Version gerade?** Abbrechen, dann in PowerShell als
-Administrator:
-
-```powershell
-Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
-msiexec /i clawPDF_0.9.13_setup.msi MSIRESTARTMANAGERCONTROL=Disable
-```
-
-**Installation:** `clawPDF_0.9.13_setup.msi` ausführen (Administratorrechte, .NET Framework
+**Installation:** `clawPDF_0.9.14_setup.msi` ausführen (Administratorrechte, .NET Framework
 4.6.2 oder neuer). Ältere Versionen werden automatisch ersetzt, die Einstellungen bleiben
 erhalten. Die Prüfsumme steht in `SHA256SUMS.txt`.

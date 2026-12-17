@@ -154,6 +154,12 @@ namespace clawSoft.clawPDF.Core.Settings
         public bool SkipPrintDialog { get; set; }
 
         /// <summary>
+        ///     The profile is managed centrally (see CentralConfiguration). It is replaced from the central
+        ///     configuration at every start, local changes are not kept.
+        /// </summary>
+        public bool IsCentral { get; set; }
+
+        /// <summary>
         ///     Template for the Title field. This may contain tokens.
         /// </summary>
         public string TitleTemplate { get; set; }
@@ -190,6 +196,7 @@ namespace clawSoft.clawPDF.Core.Settings
             OutputFormat = OutputFormat.Pdf;
             ShowProgress = true;
             SkipPrintDialog = false;
+            IsCentral = false;
             TitleTemplate = "<PrintJobName>";
         }
 
@@ -288,6 +295,15 @@ namespace clawSoft.clawPDF.Core.Settings
 
             try
             {
+                IsCentral = bool.Parse(data.GetValue(@"" + path + @"IsCentral"));
+            }
+            catch
+            {
+                IsCentral = false;
+            }
+
+            try
+            {
                 TitleTemplate = Data.UnescapeString(data.GetValue(@"" + path + @"TitleTemplate"));
             }
             catch
@@ -324,6 +340,7 @@ namespace clawSoft.clawPDF.Core.Settings
             data.SetValue(@"" + path + @"OutputFormat", OutputFormat.ToString());
             data.SetValue(@"" + path + @"ShowProgress", ShowProgress.ToString());
             data.SetValue(@"" + path + @"SkipPrintDialog", SkipPrintDialog.ToString());
+            data.SetValue(@"" + path + @"IsCentral", IsCentral.ToString());
             data.SetValue(@"" + path + @"TitleTemplate", Data.EscapeString(TitleTemplate));
         }
 
@@ -357,6 +374,7 @@ namespace clawSoft.clawPDF.Core.Settings
             copy.OutputFormat = OutputFormat;
             copy.ShowProgress = ShowProgress;
             copy.SkipPrintDialog = SkipPrintDialog;
+            copy.IsCentral = IsCentral;
             copy.TitleTemplate = TitleTemplate;
 
             return copy;
@@ -393,6 +411,7 @@ namespace clawSoft.clawPDF.Core.Settings
             if (!OutputFormat.Equals(v.OutputFormat)) return false;
             if (!ShowProgress.Equals(v.ShowProgress)) return false;
             if (!SkipPrintDialog.Equals(v.SkipPrintDialog)) return false;
+            if (!IsCentral.Equals(v.IsCentral)) return false;
             if (!TitleTemplate.Equals(v.TitleTemplate)) return false;
 
             return true;
@@ -444,6 +463,7 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("OutputFormat=" + OutputFormat);
             sb.AppendLine("ShowProgress=" + ShowProgress);
             sb.AppendLine("SkipPrintDialog=" + SkipPrintDialog);
+            sb.AppendLine("IsCentral=" + IsCentral);
             sb.AppendLine("TitleTemplate=" + TitleTemplate);
 
             return sb.ToString();

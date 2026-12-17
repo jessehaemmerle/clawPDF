@@ -194,9 +194,14 @@ Name, z. B. `Briefpapier.pdf`, `Rechnung.pdf`.
   **Hintergrund** hinzufügen und unter **Papier aus der Papier-Bibliothek** „Rechnung“
   wählen. Dann unter **Drucker** → **Drucker hinzufügen** z. B. „clawPDF Rechnung“ anlegen und
   ihm dieses Profil zuweisen. Im ERP wird dann einfach der passende Drucker gewählt.
+* **Papier je Drucker (ohne eigenes Profil):** Unter **Einstellungen → Drucker** hat jede
+  Zeile die Spalte **Papier**. Dort erhält z. B. „clawPDF Briefpapier“ das Briefpapier und
+  „clawPDF Rechnung“ das Rechnungspapier, auch wenn beide dasselbe Profil nutzen. Mögliche
+  Werte: „wie im Profil festgelegt“, „Automatisch (nach Regeln)“, „Kein Papier“ oder ein Papier
+  aus der Bibliothek. Das Papier des Druckers hat Vorrang vor dem Papier im Profil.
 * **Im Druckfenster:** Sobald eine Papier-Bibliothek eingerichtet ist, zeigt das
-  clawPDF-Fenster die Liste **Papier**. Vorausgewählt ist das Papier des Profils. Die Auswahl
-  gilt nur für diesen Druckauftrag:
+  clawPDF-Fenster die Liste **Papier**. Vorausgewählt ist das Papier des Druckers, sonst das
+  des Profils. Die Auswahl gilt nur für diesen Druckauftrag:
   * ein bestimmtes Papier aus der Bibliothek,
   * „Kein Papier“,
   * „wie im Profil festgelegt“.
@@ -237,6 +242,50 @@ würde als Teil des Musters gelesen.
 Das Papier wird nur bei PDF-Ausgabe unterlegt. Kombiniert mit der Outlook-Funktion (siehe
 oben) entsteht z. B. aus einem ERP-Ausdruck direkt eine Mail mit der Rechnung auf
 Rechnungspapier.
+
+### Zentrale Verwaltung (Gruppenrichtlinie / Intune)
+
+clawPDF lässt sich vollständig zentral verteilen. Das Programm, die Drucker und die Profile
+liegen an unterschiedlichen Stellen:
+
+| Was | Wie |
+|---|---|
+| Programm | MSI per Intune (Branchenspezifische App) oder GPO-Softwareinstallation |
+| Zusätzliche Drucker, z. B. „clawPDF Rechnung“ | Skript als SYSTEM: `SetupHelper.exe /Printer=Add /Name="clawPDF Rechnung"` |
+| Profile und Papier je Drucker | **zentrale Konfigurationsdatei**, siehe unten |
+| Papier-Bibliothek | Registry `HKLM\SOFTWARE\clawSoft\clawPDF`, Wert `StationeryFolder` |
+
+**Zentrale Profile einrichten:**
+
+1. An einem Rechner die gewünschten Profile anlegen und unter **Einstellungen → Drucker** die
+   Drucker samt Profil und **Papier** zuordnen. Dafür müssen die Drucker dort angelegt sein.
+2. **Einstellungen → Debug → „Einstellungen in Datei speichern“**, z. B. als
+   `\\server\clawPDF\clawPDF-zentral.ini`. Alle Benutzer brauchen Lesezugriff darauf.
+3. Den Pfad per Gruppenrichtlinie oder Intune maschinenweit setzen. Er wird beim nächsten
+   Start von clawPDF wirksam:
+
+   ```bat
+   reg add "HKLM\SOFTWARE\Policies\clawSoft\clawPDF" /v CentralConfigFile /t REG_SZ /d "\\server\clawPDF\clawPDF-zentral.ini" /f
+   ```
+
+   Gleichwertig ist `HKLM\SOFTWARE\clawSoft\clawPDF`. Umgebungsvariablen wie `%LOGONSERVER%` sind erlaubt.
+
+**So verhält sich clawPDF:**
+
+* Bei jedem Start übernimmt es **alle Profile und Drucker-Zuordnungen** aus der zentralen
+  Datei, **zusätzlich** zu den eigenen Profilen der Benutzer.
+* Zentrale Einträge ersetzen ein Benutzerprofil mit derselben Kennung (z. B. das
+  Standardprofil) bzw. die Zuordnung desselben Druckers.
+* **Änderungen an der Datei gelten beim nächsten Start überall.** Entfernte Profile
+  verschwinden auch bei den Benutzern.
+* Zentrale Profile sind im Profilfenster gekennzeichnet. Lokale Änderungen daran werden beim
+  nächsten Start überschrieben.
+* Ist die Datei nicht erreichbar (z. B. Laptop unterwegs), bleibt der zuletzt übernommene
+  Stand erhalten.
+* Wird der Registry-Wert entfernt, verschwinden die zentralen Profile wieder.
+* Nur Profile und Drucker-Zuordnungen werden übernommen, keine Programmeinstellungen wie
+  Sprache oder Design.
+* Keine Passwörter (SMTP/FTP) in zentralen Profilen speichern: Die Datei ist für alle lesbar.
 
 ### Netzwerkdrucker einrichten
 

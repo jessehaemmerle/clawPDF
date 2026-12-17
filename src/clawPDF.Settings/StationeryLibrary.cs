@@ -24,6 +24,9 @@ namespace clawSoft.clawPDF.Core.Settings
         /// </summary>
         public const string AutomaticByRules = "<auto>";
 
+        /// <summary>Value for "no paper" (used to override a paper of the profile, e.g. per printer)</summary>
+        public const string NoPaper = "<none>";
+
         /// <summary>Rules file for the automatic selection, located in the library folder</summary>
         public const string RulesFileName = "Regeln.txt";
 
@@ -101,6 +104,25 @@ namespace clawSoft.clawPDF.Core.Settings
             background.File = file;
             background.Repetition = BackgroundRepetition.RepeatLastPage;
             return true;
+        }
+
+        /// <summary>
+        ///     Applies a paper choice that overrides the profile (from a printer or the print window):
+        ///     "" keeps the profile's setting, NoPaper switches the paper off, everything else selects it.
+        /// </summary>
+        public static void ApplyChoice(ConversionProfile profile, string choice)
+        {
+            if (string.IsNullOrEmpty(choice))
+                return;
+
+            if (choice == NoPaper)
+            {
+                profile.BackgroundPage.Enabled = false;
+                return;
+            }
+
+            profile.BackgroundPage.Enabled = true;
+            profile.BackgroundPage.Stationery = choice;
         }
 
         /// <summary>Reads the rules file of the library. Returns empty rules if there is none.</summary>

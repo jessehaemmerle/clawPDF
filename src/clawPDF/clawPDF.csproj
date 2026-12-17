@@ -266,6 +266,7 @@
     <Compile Include="Workflow\InteractiveWorkflow.cs" />
     <Compile Include="JobInfoQueue.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Helper\CentralConfiguration.cs" />
     <Compile Include="Helper\SettingsHelper.cs" />
     <Compile Include="Workflow\WorkflowFactory.cs" />
     <None Include="languages\Catalan %28Catalan%29.ini">

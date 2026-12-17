@@ -70,6 +70,10 @@ namespace clawSoft.clawPDF.Helper
                 _settings.ApplicationProperties.ApplicationVersion = 90;
             }
 
+            // centrally managed profiles and printer mappings (group policy / Intune)
+            CentralConfiguration.Apply(_settings);
+            CheckAndAddMissingDefaultProfile(_settings);
+
             CheckPrinterMappings();
 
             CheckTitleReplacement();

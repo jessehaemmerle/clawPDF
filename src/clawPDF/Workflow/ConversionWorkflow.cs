@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Threading;
 using clawSoft.clawPDF.Core.Actions;
 using clawSoft.clawPDF.Core.Helper;
@@ -103,6 +104,21 @@ namespace clawSoft.clawPDF.Workflow
         /// <summary>
         ///     Runs all steps and user interaction that is required during the conversion
         /// </summary>
+        /// <summary>Set when the user chose the paper in the print window</summary>
+        protected bool PaperChosenInDialog { get; set; }
+
+        /// <summary>Paper assigned to the printer the job was printed on ("" = as in profile)</summary>
+        private string GetPrinterPaper()
+        {
+            var printer = JobInfo?.SourceFiles?.FirstOrDefault()?.PrinterName;
+            if (string.IsNullOrEmpty(printer) || Settings?.ApplicationSettings?.PrinterMappings == null)
+                return "";
+
+            var mapping = Settings.ApplicationSettings.PrinterMappings.FirstOrDefault(m =>
+                string.Equals(m.PrinterName, printer, StringComparison.OrdinalIgnoreCase));
+            return mapping?.Stationery ?? "";
+        }
+
         public void RunWorkflow()
         {
             try
@@ -155,6 +171,19 @@ namespace clawSoft.clawPDF.Workflow
 
             if (Cancel)
                 return;
+
+            // paper of the printer (Settings → Printers → "Paper") overrides the paper of the profile,
+            // unless a paper was chosen in the print window
+            if (!PaperChosenInDialog)
+            {
+                var printerPaper = GetPrinterPaper();
+                if (!string.IsNullOrEmpty(printerPaper))
+                {
+                    Job.Profile = Job.Profile.Copy();
+                    StationeryLibrary.ApplyChoice(Job.Profile, printerPaper);
+                    Logger.Info("Paper of the printer: " + printerPaper);
+                }
+            }
 
             // paper from the library (stationery): use the PDF from the library folder as background.
             // Work on a copy, so that the stored profile is not changed.

@@ -73,6 +73,9 @@ namespace clawSoft.clawPDF.ViewModels.UserControls
             }
         }
 
+        /// <summary>Paper choices for the printers: as in profile, automatic, no paper and the library papers</summary>
+        public IEnumerable<PrinterMappingWrapper.PaperChoice> PaperChoices => PrinterMappingWrapper.GetPaperChoices();
+
         public IEnumerable<ConversionProfile> PrinterMappingProfiles
         {
             get

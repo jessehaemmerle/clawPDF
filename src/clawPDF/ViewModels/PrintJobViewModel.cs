@@ -120,9 +120,28 @@ namespace clawSoft.clawPDF.ViewModels
             }
         }
 
-        /// <summary>Preselects the paper of the selected profile</summary>
+        /// <summary>Preselects the paper of the printer, otherwise the paper of the selected profile</summary>
         public void SelectPaperOfProfile()
         {
+            var printer = JobInfo?.SourceFiles?.FirstOrDefault()?.PrinterName;
+            var mapping = string.IsNullOrEmpty(printer)
+                ? null
+                : SettingsHelper.Settings.ApplicationSettings.PrinterMappings.FirstOrDefault(m =>
+                    string.Equals(m.PrinterName, printer, System.StringComparison.OrdinalIgnoreCase));
+            var printerPaper = mapping?.Stationery ?? "";
+
+            if (printerPaper == StationeryLibrary.NoPaper)
+            {
+                SelectedPaper = "";
+                return;
+            }
+
+            if (printerPaper != "" && PaperOptions.Any(o => o.Value == printerPaper))
+            {
+                SelectedPaper = printerPaper;
+                return;
+            }
+
             var background = SelectedProfile?.BackgroundPage;
             if (background != null && background.Enabled && !string.IsNullOrWhiteSpace(background.Stationery)
                 && PaperOptions.Any(o => o.Value == background.Stationery))

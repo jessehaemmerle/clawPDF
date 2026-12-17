@@ -14,6 +14,7 @@
         Background="{StaticResource ContainerBackground}"
         x:Name="This" Width="800" Height="700" x:ClassModifier="internal">
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="DisabledGrey" TargetType="{x:Type Shape}">
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="false">
@@ -153,6 +154,9 @@
             </TabItem>
         </TabControl>
         <DockPanel Grid.Row="2" LastChildFill="False" Margin="10">
+            <TextBlock x:Name="CentralProfileHintText" DockPanel.Dock="Left" VerticalAlignment="Center" TextWrapping="Wrap"
+                       MaxWidth="320" Foreground="{StaticResource ControlDefaultForeground}"
+                       Visibility="{Binding ConversionProfilesView/IsCentral, Converter={StaticResource BoolToVisibility}}">This profile is managed centrally by your administrator. Changes are replaced at the next start.</TextBlock>
             <Button x:Name="CancelButton" IsCancel="True" DockPanel.Dock="Right" MinWidth="150" TabIndex="0" Content="Cancel" />
             <Button x:Name="SaveButton" Command="{Binding SaveButtonCommand}" DockPanel.Dock="Right" MinWidth="150"
                     Margin="0,0,10,0" TabIndex="1" Content="Save" />

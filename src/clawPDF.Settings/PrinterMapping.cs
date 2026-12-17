@@ -31,10 +31,27 @@ namespace clawSoft.clawPDF.Core.Settings
 
         public string ProfileGuid { get; set; }
 
+        /// <summary>
+        ///     Paper for this printer: "" = as defined in the profile, StationeryLibrary.NoPaper = no paper,
+        ///     StationeryLibrary.AutomaticByRules or the name of a paper from the paper library
+        /// </summary>
+        public string Stationery
+        {
+            get => _stationery;
+            set => _stationery = value ?? "";
+        }
+
+        private string _stationery = "";
+
+        /// <summary>The mapping comes from the central configuration</summary>
+        public bool IsCentral { get; set; }
+
         private void Init()
         {
             PrinterName = "";
             ProfileGuid = "";
+            Stationery = "";
+            IsCentral = false;
         }
 
         public void ReadValues(Data data, string path)
@@ -56,12 +73,32 @@ namespace clawSoft.clawPDF.Core.Settings
             {
                 ProfileGuid = "";
             }
+
+            try
+            {
+                Stationery = Data.UnescapeString(data.GetValue(@"" + path + @"Stationery"));
+            }
+            catch
+            {
+                Stationery = "";
+            }
+
+            try
+            {
+                IsCentral = bool.Parse(data.GetValue(@"" + path + @"IsCentral"));
+            }
+            catch
+            {
+                IsCentral = false;
+            }
         }
 
         public void StoreValues(Data data, string path)
         {
             data.SetValue(@"" + path + @"PrinterName", Data.EscapeString(PrinterName));
             data.SetValue(@"" + path + @"ProfileGuid", Data.EscapeString(ProfileGuid));
+            data.SetValue(@"" + path + @"Stationery", Data.EscapeString(Stationery));
+            data.SetValue(@"" + path + @"IsCentral", IsCentral.ToString());
         }
 
         public PrinterMapping Copy()
@@ -70,6 +107,8 @@ namespace clawSoft.clawPDF.Core.Settings
 
             copy.PrinterName = PrinterName;
             copy.ProfileGuid = ProfileGuid;
+            copy.Stationery = Stationery;
+            copy.IsCentral = IsCentral;
 
             return copy;
         }
@@ -81,6 +120,8 @@ namespace clawSoft.clawPDF.Core.Settings
 
             if (!PrinterName.Equals(v.PrinterName)) return false;
             if (!ProfileGuid.Equals(v.ProfileGuid)) return false;
+            if (!Stationery.Equals(v.Stationery)) return false;
+            if (!IsCentral.Equals(v.IsCentral)) return false;
 
             return true;
         }
@@ -91,6 +132,8 @@ namespace clawSoft.clawPDF.Core.Settings
 
             sb.AppendLine("PrinterName=" + PrinterName);
             sb.AppendLine("ProfileGuid=" + ProfileGuid);
+            sb.AppendLine("Stationery=" + Stationery);
+            sb.AppendLine("IsCentral=" + IsCentral);
 
             return sb.ToString();
         }

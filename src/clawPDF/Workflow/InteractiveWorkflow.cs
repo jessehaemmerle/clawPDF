@@ -70,6 +70,7 @@ namespace clawSoft.clawPDF.Workflow
 
                 Job.Profile = model.SelectedProfile.Copy();
                 model.ApplyPaperTo(Job.Profile);
+                PaperChosenInDialog = model.HasPaperLibrary;
                 Job.ApplyMetadata();
 
                 if (model.PrintJobAction == PrintJobAction.EMail)
