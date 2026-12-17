@@ -24,6 +24,10 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
         private static readonly TimeSpan ProcessExitTimeout = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan ProcessEndTimeout = TimeSpan.FromSeconds(90);
         private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(180);
+        private const int MaxFailedStarts = 5;
+
+        // set once the service turned out not to be startable
+        private static bool _cannotStart;
 
         public static void stop()
         {
@@ -86,6 +90,7 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
         {
             var watch = Stopwatch.StartNew();
             var stuckSince = (TimeSpan?)null;
+            var failedStarts = 0;
 
             try
             {
@@ -105,6 +110,18 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
 
                             case ServiceControllerStatus.Stopped:
                                 stuckSince = null;
+
+                                // A spooler that can't be started (e.g. the service is disabled) must not
+                                // keep the setup waiting again and again.
+                                if (_cannotStart)
+                                    return false;
+                                if (service.StartType == ServiceStartMode.Disabled)
+                                {
+                                    Console.WriteLine("Spooler: the service is disabled and can't be started.");
+                                    _cannotStart = true;
+                                    return false;
+                                }
+
                                 // a process left over from an earlier stop still holds the port monitor
                                 EndStrayProcesses(service);
                                 try
@@ -114,6 +131,14 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
                                 catch (InvalidOperationException ex)
                                 {
                                     Console.WriteLine("Spooler: start request failed: " + ex.Message);
+                                    if (++failedStarts >= MaxFailedStarts)
+                                    {
+                                        Console.WriteLine("Spooler: giving up to start the service.");
+                                        _cannotStart = true;
+                                        return false;
+                                    }
+
+                                    Thread.Sleep(1000);
                                 }
 
                                 break;
