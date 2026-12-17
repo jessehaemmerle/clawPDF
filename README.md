@@ -251,7 +251,9 @@ Rechnungspapier.
 ### Zentrale Verwaltung (Gruppenrichtlinie / Intune)
 
 clawPDF lässt sich vollständig zentral verteilen. Das Programm, die Drucker und die Profile
-liegen an unterschiedlichen Stellen:
+liegen an unterschiedlichen Stellen. Die Schritt-für-Schritt-Anleitung mit fertigen Skripten
+für Intune und Gruppenrichtlinien steht in
+[docs/ZENTRALE-VERWALTUNG.md](docs/ZENTRALE-VERWALTUNG.md).
 
 | Was | Wie |
 |---|---|
@@ -301,7 +303,7 @@ liegen an unterschiedlichen Stellen:
   Mehrere Namen werden durch Kommas getrennt. Bereits vorhandene Drucker bleiben unverändert.
   Bei Updates bleiben die Drucker erhalten, beim Deinstallieren werden alle clawPDF-Drucker
   entfernt.
-* Wer eine Einstellungsdatei von Hand lädt (**Einstellungen → Debug → „Einstellungen aus Datei
+* Wer eine Einstellungsdatei von Hand lädt (**Einstellungen → Debug → „Einstellungen von Datei
   laden“**), bekommt fehlende Drucker angezeigt und kann sie direkt anlegen. Dafür sind
   Administratorrechte nötig. Ohne Drucker werden ihre Einstellungen beim nächsten Start
   verworfen; in der Druckerliste sind sie bis dahin mit „(nicht installiert)“ markiert.
