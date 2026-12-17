@@ -49,7 +49,22 @@ namespace clawSoft.clawPDF.Views.UserControls
 
         private void ClearLogButton_OnClick(object sender, RoutedEventArgs e)
         {
-            if (File.Exists(LoggingHelper.LogFile)) File.WriteAllText(LoggingHelper.LogFile, "");
+            // the logger keeps the file open: truncate it with sharing allowed instead of recreating it
+            if (!File.Exists(LoggingHelper.LogFile))
+                return;
+
+            try
+            {
+                using (var stream = new FileStream(LoggingHelper.LogFile, FileMode.Open, FileAccess.Write,
+                           FileShare.ReadWrite | FileShare.Delete))
+                {
+                    stream.SetLength(0);
+                }
+            }
+            catch (IOException ex)
+            {
+                NLog.LogManager.GetCurrentClassLogger().Warn(ex, "Could not clear the log file");
+            }
         }
 
         private void clawPDFTestPageButton_OnClick(object sender, RoutedEventArgs e)

@@ -1,27 +1,15 @@
-**Wichtige Korrektur: Druckaufträge bleiben mit „Fehler – Zugriff verweigert“ in der
-Warteschlange hängen.**
+Kleine Korrekturen:
 
-Betroffen sind Versionen 0.9.4 bis 0.9.10, und zwar zufällig, je nachdem, welche Programme
-gerade laufen. Der Auftrag kam nicht bei clawPDF an und blockierte alle weiteren Aufträge.
-In der Ereignisanzeige (PrintService/Admin, Ereignis 372) steht „Win32-Fehlercode: 5“.
+- **Outlook-Signatur:** Verbietet Outlook das Auslesen der Mail (Trust Center →
+  „Programmgesteuerter Zugriff“), öffnet clawPDF die Mail wie bisher vollständig mit Text und
+  Anhang, nur ohne die Outlook-Signatur. Das wird jetzt nur noch als Hinweis protokolliert,
+  nicht mehr als Fehler.
+- **„Log leeren“** (Einstellungen → Debug) schlug mit „Datei wird von einem anderen Prozess
+  verwendet“ fehl und funktioniert jetzt.
 
-Ursache: Seit der Sicherheitskorrektur in 0.9.4 schreibt der Port-Monitor die Spool-Dateien
-mit den Rechten des druckenden Benutzers. Dafür hat er sich die Zugangsdaten eines beliebigen
-Prozesses dieses Benutzers geliehen. War das zufällig ein Prozess in einer Sandbox (z. B.
-ein Tab von Edge, Chrome oder Teams), durfte er im Benutzerprofil nichts anlegen.
+Enthält die wichtige Korrektur aus 0.9.11: Druckaufträge blieben mit „Zugriff verweigert“ in
+der Warteschlange hängen.
 
-- Der Port-Monitor verwendet jetzt das Anmelde-Token der Windows-Sitzung des Benutzers.
-- Nur als Rückfall werden Prozesse durchsucht, dann ausschließlich solche mit normalen
-  Rechten (keine Sandbox, kein eingeschränktes Token), und alle statt nur der ersten 128.
-
-**Nach dem Update:** Hängende Aufträge in der Warteschlange des Druckers „clawPDF“ löschen
-(Einstellungen → Drucker → clawPDF → Druckwarteschlange öffnen) oder in PowerShell als
-Administrator:
-
-```powershell
-Get-PrintJob -PrinterName clawPDF | Remove-PrintJob
-```
-
-**Installation:** `clawPDF_0.9.11_setup.msi` ausführen (Administratorrechte, .NET Framework
+**Installation:** `clawPDF_0.9.12_setup.msi` ausführen (Administratorrechte, .NET Framework
 4.6.2 oder neuer). Ältere Versionen werden automatisch ersetzt, die Einstellungen bleiben
 erhalten. Die Prüfsumme steht in `SHA256SUMS.txt`.

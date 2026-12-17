@@ -234,7 +234,8 @@ namespace clawSoft.clawPDF.Mail
             }
             catch (COMException ex)
             {
-                _logger.Error("Outlook does not allow reading " + name + " (0x" + ex.ErrorCode.ToString("X8") +
+                // not an error: the e-mail is complete, only the Outlook signature cannot be kept
+                _logger.Info("Outlook does not allow reading " + name + " (0x" + ex.ErrorCode.ToString("X8") +
                              "), the text is inserted without the Outlook signature. Allow programmatic access in Outlook's Trust Center to keep the signature.");
                 return null;
             }
