@@ -66,8 +66,27 @@ namespace clawSoft.clawPDF.Utilities
             return null;
         }
 
-        private static readonly Regex MappingSection =
-            new Regex(@"^ApplicationSettings\\PrinterMappings\\(\d{1,6})$", RegexOptions.CultureInvariant);
+        // clawPDF asks for the path of the file at every start. Nothing here may cost time when this class is
+        // first used (no static regular expression: building one takes longer than the whole lookup).
+        private const string MappingSectionPrefix = @"ApplicationSettings\PrinterMappings\";
+
+        /// <summary>The number N of a section "ApplicationSettings\PrinterMappings\N", or -1 for another section</summary>
+        private static int GetMappingIndex(string section)
+        {
+            if (!section.StartsWith(MappingSectionPrefix, StringComparison.Ordinal))
+                return -1;
+
+            // clawPDF looks for "0", "1", ...: a number written in another way ("01") is not an entry
+            var number = section.Substring(MappingSectionPrefix.Length);
+            if (number.Length == 0 || number.Length > 6 || (number.Length > 1 && number[0] == '0'))
+                return -1;
+
+            foreach (var c in number)
+                if (c < '0' || c > '9')
+                    return -1;
+
+            return int.Parse(number, CultureInfo.InvariantCulture);
+        }
 
         /// <summary>
         ///     The printers that the settings file assigns profiles to, in the order of the file and without
@@ -112,9 +131,9 @@ namespace clawSoft.clawPDF.Utilities
                     continue;
                 }
 
-                var match = MappingSection.Match(section);
-                if (match.Success && key == "PrinterName")
-                    names[int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)] = Unescape(value);
+                var index = GetMappingIndex(section);
+                if (index >= 0 && key == "PrinterName")
+                    names[index] = Unescape(value);
             }
 
             // clawPDF reads the entries 0 .. numClasses-1 and none without that number
