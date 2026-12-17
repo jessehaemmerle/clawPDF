@@ -209,18 +209,19 @@ void CPort::Initialize()
 void CPort::Initialize(LPCWSTR szPortName)
 {
 	Initialize();
-	wcscpy_s(m_szPortName, LENGTHOF(m_szPortName), szPortName);
+	//_TRUNCATE: a string that is too long (or has no end) is cut, it must never terminate the spooler
+	wcsncpy_s(m_szPortName, LENGTHOF(m_szPortName), szPortName, _TRUNCATE);
 }
 
 //-------------------------------------------------------------------------------------
 void CPort::Initialize(LPPORTCONFIG pConfig)
 {
 	Initialize(pConfig->szPortName);
-	wcscpy_s(m_szOutputPath, LENGTHOF(m_szOutputPath), pConfig->szOutputPath);
+	wcsncpy_s(m_szOutputPath, LENGTHOF(m_szOutputPath), pConfig->szOutputPath, _TRUNCATE);
 	SetFilePatternString(pConfig->szFilePattern);
 	m_bOverwrite = pConfig->bOverwrite;
 	SetUserCommandString(pConfig->szUserCommandPattern);
-	wcscpy_s(m_szExecPath, LENGTHOF(m_szExecPath), pConfig->szExecPath);
+	wcsncpy_s(m_szExecPath, LENGTHOF(m_szExecPath), pConfig->szExecPath, _TRUNCATE);
 	m_bWaitTermination = pConfig->bWaitTermination;
 	m_dwWaitTimeout = pConfig->dwWaitTimeout;
 	if (m_dwWaitTimeout > 4294967)
@@ -228,13 +229,13 @@ void CPort::Initialize(LPPORTCONFIG pConfig)
 	m_bPipeData = pConfig->bPipeData;
 	m_bHideProcess = pConfig->bHideProcess;
 	m_bRunAsPUser = pConfig->bRunAsPUser;
-	wcscpy_s(m_szUser, LENGTHOF(m_szUser), pConfig->szUser);
+	wcsncpy_s(m_szUser, LENGTHOF(m_szUser), pConfig->szUser, _TRUNCATE);
 	Trim(m_szUser);
-	wcscpy_s(m_szDomain, LENGTHOF(m_szDomain), pConfig->szDomain);
+	wcsncpy_s(m_szDomain, LENGTHOF(m_szDomain), pConfig->szDomain, _TRUNCATE);
 	Trim(m_szDomain);
 	if (!*m_szDomain)
 		wcscpy_s(m_szDomain, LENGTHOF(m_szDomain), L".");
-	wcscpy_s(m_szPassword, LENGTHOF(m_szPassword), pConfig->szPassword);
+	wcsncpy_s(m_szPassword, LENGTHOF(m_szPassword), pConfig->szPassword, _TRUNCATE);
 
 	g_pLog->Log(LOGLEVEL_ALL, L"Initializing port %s", m_szPortName);
 	g_pLog->Log(LOGLEVEL_ALL, L" Output path:      %s", m_szOutputPath);

@@ -33,13 +33,25 @@ Die PDFs und die erkannten Mail-Empfänger sind dabei identisch mit 0.9.16.
 - Es gilt weiter der zuletzt übernommene Stand der zentralen Profile. Das gilt jetzt auch, wenn
   die Datei zwar da ist, aber gerade nicht gelesen werden kann.
 
+**Druckwarteschlange (Spooler)**
+
+- **Wichtige Korrektur:** Der Druckmonitor von clawPDF konnte die Windows-Druckwarteschlange
+  beim Laden zum Absturz bringen. Er kopierte ein Feld, das nie mit einem Wert belegt wurde;
+  je nach zufälligem Speicherinhalt beendete das die Druckwarteschlange. Der Fehler stammt aus
+  dem Original (seit 0.9.0.3) und trat bei jedem Start der Druckwarteschlange mit einer gewissen
+  Wahrscheinlichkeit auf, also auch beim Windows-Start und bei der Installation. Im Test
+  stürzte sie bei 3 von 8 Ladevorgängen ab. Windows startet die Druckwarteschlange danach selbst
+  neu, bis dahin fehlen aber alle Drucker.
+- Der Druckmonitor blockiert das Beenden der Druckwarteschlange nicht mehr (vorher etwa eine
+  Minute, sobald einmal gedruckt wurde).
+
 **Installation und Update**
 
 - **Wichtige Korrektur:** Ein Update konnte mit Fehler 1603 abbrechen, wenn es weitere
-  clawPDF-Drucker gab und seit dem letzten Neustart der Druckwarteschlange gedruckt wurde. Die
-  Ursache war der Druckmonitor: Er blockierte das Beenden der Druckwarteschlange für etwa eine
-  Minute. Das Setup wartete nicht lange genug und arbeitete weiter, während die
-  Druckwarteschlange nicht verfügbar war. Beides ist behoben.
+  clawPDF-Drucker gab und seit dem letzten Neustart der Druckwarteschlange gedruckt wurde. Das
+  Setup wartete nicht lange genug auf die blockierte Druckwarteschlange und arbeitete weiter,
+  während sie nicht verfügbar war. Es wartet jetzt, bis sie wirklich beendet bzw. wieder
+  gestartet ist.
 - Die Druckwarteschlange wird nur noch angehalten, wenn der Druckmonitor wirklich ersetzt
   werden muss. Eine Neuinstallation braucht dafür keinen Neustart der Druckwarteschlange mehr.
   Gemessen: Neuinstallation 21 s → 9 s, Treiber neu einrichten bei mehreren Druckern

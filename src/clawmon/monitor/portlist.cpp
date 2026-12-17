@@ -289,6 +289,10 @@ void CPortList::RemoveFromRegistry(CPort* pPort)
 void CPortList::LoadFromRegistry()
 {
 	LPPORTCONFIG pConfig = new PORTCONFIG;
+	//the structure must never hold undefined data: fields that are not read from the registry
+	//(the password is not stored any more) are copied as strings later, and a string without an
+	//end made the CRT terminate the spooler
+	ZeroMemory(pConfig, sizeof(PORTCONFIG));
 	LPBYTE pwBlob = new BYTE[MAX_PWBLOB];
 
 	/*
@@ -330,6 +334,9 @@ void CPortList::LoadFromRegistry()
 
 	for (;;)
 	{
+		//every port starts with empty values, nothing is carried over from the port before
+		ZeroMemory(pConfig, sizeof(PORTCONFIG));
+
 		//read port name
 		cchName = LENGTHOF(pConfig->szPortName);
 		LONG res = pReg->fpEnumKey(hRoot, index++, pConfig->szPortName, &cchName, NULL, g_pMonitorInit->hSpooler);
