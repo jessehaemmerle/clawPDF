@@ -486,7 +486,6 @@ LPMONITOR2 WINAPI InitializePrintMonitor2(PMONITORINIT pMonitorInit, PHANDLE phM
 //-------------------------------------------------------------------------------------
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD dwReason, LPVOID lpvReserved)
 {
-	UNREFERENCED_PARAMETER(lpvReserved);
 	UNREFERENCED_PARAMETER(hinstDLL);
 
 	switch (dwReason)
@@ -512,6 +511,11 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD dwReason, LPVOID lpvReserved)
 #endif
 		break;
 	case DLL_PROCESS_DETACH:
+		// lpvReserved != NULL: the process (spooler) is ending. All other threads are already gone,
+		// so the ports must not wait for their write threads: that blocked the end of the spooler
+		// for a long time. Windows releases everything when the process ends.
+		if (lpvReserved != NULL)
+			break;
 		delete g_pPortList;
 		g_pLog->Log(LOGLEVEL_NONE, L"*** clawmon log end ***");
 		delete g_pLog;

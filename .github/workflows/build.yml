@@ -121,12 +121,19 @@ jobs:
         run: |
           $msi = (Get-ChildItem dist\*.msi).FullName
           # PRINTERS: further printers for central deployment
+          $watch = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" PRINTERS=`"clawPDF Rechnung,clawPDF Briefpapier`" /qn /norestart /l*v `"$env:RUNNER_TEMP\install.log`"" -Wait -PassThru
+          $seconds = [int]$watch.Elapsed.TotalSeconds
           if ($p.ExitCode -ne 0) {
             Get-Content "$env:RUNNER_TEMP\install.log" -Tail 100
             Write-Host "::error title=Install::msiexec exit code $($p.ExitCode)"
             exit 1
           }
+          $dir = "${env:ProgramFiles(x86)}\clawPDF"
+          Write-Host "---- SetupHelper.log ----"
+          Get-Content "$dir\SetupHelper.log" -ErrorAction SilentlyContinue | Write-Host
+          $restarts = @(Select-String -Path "$dir\SetupHelper.log" -Pattern 'Spooler: stop took' -ErrorAction SilentlyContinue).Count
+          Write-Host "::notice title=Install::fresh installation in $seconds s, spooler stops: $restarts"
           $printer = Get-Printer -Name clawPDF -ErrorAction SilentlyContinue
           if (-not $printer) { Write-Host "::error title=Install::printer 'clawPDF' was not created"; exit 1 }
           $all = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
@@ -165,10 +172,15 @@ jobs:
         run: |
           $helper = "${env:ProgramFiles(x86)}\clawPDF\SetupHelper.exe"
           $before = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name | Sort-Object) -join ', '
-          Start-Process $helper -ArgumentList '/Driver=Remove' -Wait
-          Start-Process $helper -ArgumentList '/Driver=Add' -Wait
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          $remove = Start-Process $helper -ArgumentList '/Driver=Remove' -Wait -PassThru
+          $add = Start-Process $helper -ArgumentList '/Driver=Add' -Wait -PassThru
+          $seconds = [int]$watch.Elapsed.TotalSeconds
+          Write-Host "---- SetupHelper.log ----"
+          Get-Content "${env:ProgramFiles(x86)}\clawPDF\SetupHelper.log" -Tail 60 -ErrorAction SilentlyContinue | Write-Host
           $after = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name | Sort-Object) -join ', '
-          Write-Host "::notice title=Driver re-installation::before [$before] after [$after]"
+          Write-Host "::notice title=Driver re-installation::before [$before] after [$after] in $seconds s (exit codes $($remove.ExitCode), $($add.ExitCode))"
+          if ($add.ExitCode -ne 0) { Write-Host "::error title=Driver re-installation::SetupHelper /Driver=Add failed"; exit 1 }
           if ($before -ne $after) { Write-Host "::error title=Driver re-installation::printers changed"; exit 1 }
 
       - name: Smoke test - uninstall
@@ -227,6 +239,7 @@ jobs:
             $running = @(Get-Process clawPDF -ErrorAction SilentlyContinue).Count
           }
 
+          $watch = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$log`"" -PassThru
           if (-not $p.WaitForExit(300000)) {
             Stop-Process -Id $p.Id -Force
@@ -234,14 +247,23 @@ jobs:
             Write-Host "::error title=Upgrade test::upgrade did not finish within 5 minutes (clawPDF running: $running)"
             exit 1
           }
-          if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; Write-Host "::error title=Upgrade test::exit code $($p.ExitCode)"; exit 1 }
+          Write-Host "---- SetupHelper.log ----"
+          Get-Content "$dir\SetupHelper.log" -ErrorAction SilentlyContinue | Write-Host
+          if ($p.ExitCode -ne 0) {
+            Write-Host "---- failed action in the installer log ----"
+            Select-String -Path $log -Pattern 'Return value 3' -Context 25, 3 | ForEach-Object { $_.Context.PreContext; $_.Line; $_.Context.PostContext } | Write-Host
+            Write-Host "::error title=Upgrade test::exit code $($p.ExitCode)"
+            exit 1
+          }
+          $seconds = [int]$watch.Elapsed.TotalSeconds
+          $restarts = @(Select-String -Path "$dir\SetupHelper.log" -Pattern 'Spooler: stop took' -ErrorAction SilentlyContinue).Count
 
           $version = (Get-Item "$dir\clawPDF.exe").VersionInfo.FileVersion
           $printer = [bool](Get-Printer -Name clawPDF -ErrorAction SilentlyContinue)
           $further = [bool](Get-Printer -Name 'clawPDF Rechnung' -ErrorAction SilentlyContinue)
           $products = @(Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
             Where-Object { $_.DisplayName -like 'clawPDF*' } | ForEach-Object { "$($_.DisplayName) [$($_.DisplayVersion)]" })
-          Write-Host "::notice title=Upgrade test::$env:PREVIOUS_MSI -> $version with $running clawPDF instance(s) running, printer 'clawPDF' present: $printer, further printer present: $further, installed: $($products -join ', ')"
+          Write-Host "::notice title=Upgrade test::$env:PREVIOUS_MSI -> $version in $seconds s with $running clawPDF instance(s) running, printer 'clawPDF' present: $printer, further printer present: $further, spooler stops by the new setup: $restarts, installed: $($products -join ', ')"
           if (-not $printer) { exit 1 }
           if ($env:PREVIOUS_MSI -and -not $further) { exit 1 }
           # the old version must be gone, also when only the fourth part of the version changed

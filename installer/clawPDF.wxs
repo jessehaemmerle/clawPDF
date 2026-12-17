@@ -57,6 +57,8 @@
       <!-- SetupHelper.exe is referenced by the custom actions, so it gets a fixed file id -->
       <Component Id="SetupHelper" Directory="INSTALLFOLDER">
         <File Id="SetupHelperExe" Source="$(var.PayloadDir)\SetupHelper.exe" KeyPath="yes" />
+        <!-- SetupHelper writes what it does to this file -->
+        <RemoveFile Id="RemoveSetupHelperLog" Name="SetupHelper.log" On="uninstall" />
       </Component>
 
       <Files Directory="INSTALLFOLDER" Include="$(var.PayloadDir)\**">

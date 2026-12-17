@@ -51,6 +51,11 @@ namespace clawSoft.clawPDF.Shared.Helper.Logging
             LogManager.Configuration.LoggingRules.Add(_loggingRule);
 
             LogManager.Configuration.Reload();
+
+            // Loggers that exist already keep their old level otherwise: everything that was created
+            // before the settings were loaded (start, settings, central configuration) stayed at "Error"
+            // and never wrote its warnings and information.
+            LogManager.ReconfigExistingLoggers();
         }
 
         public string GetLogPath()

@@ -198,7 +198,58 @@ namespace clawSoft.clawPDF.Helper
         public static bool TryLoadSettingsFromIni(string file, out clawPDFSettings settings)
         {
             settings = CreateEmptySettings();
-            return settings.LoadData(new IniStorage(DetectIniEncoding(file)), file, UpgradeSettings);
+
+            // read the file once (it is often on a network share) and parse it from memory
+            byte[] content;
+            try
+            {
+                content = File.ReadAllBytes(file);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            return settings.LoadData(new IniContentStorage(content, DetectIniEncoding(content, file)), file, UpgradeSettings);
+        }
+
+        /// <summary>Reads INI data that is already in memory with the INI reader of the data storage</summary>
+        private class IniContentStorage : IStorage
+        {
+            private readonly byte[] _content;
+            private readonly IniStorage _ini;
+
+            public IniContentStorage(byte[] content, Encoding encoding)
+            {
+                _content = content;
+                _ini = new IniStorage(encoding);
+            }
+
+            public void SetData(Data data)
+            {
+                _ini.SetData(data);
+            }
+
+            public void ReadData()
+            {
+                ReadData("");
+            }
+
+            public void ReadData(string path)
+            {
+                // the same reader that IniStorage uses for a file
+                _ini.ReadData(new MemoryStream(_content), true);
+            }
+
+            public void WriteData()
+            {
+                throw new NotSupportedException();
+            }
+
+            public void WriteData(string path)
+            {
+                throw new NotSupportedException();
+            }
         }
 
         /// <summary>UTF-16 and UTF-8 (with or without BOM) are kept, anything that is not valid UTF-8 is ANSI</summary>
@@ -214,6 +265,11 @@ namespace clawSoft.clawPDF.Helper
                 return Encoding.UTF8;
             }
 
+            return DetectIniEncoding(bytes, file);
+        }
+
+        private static Encoding DetectIniEncoding(byte[] bytes, string file)
+        {
             if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
                 return Encoding.Unicode;
             if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)

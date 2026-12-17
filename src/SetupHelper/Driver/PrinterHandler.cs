@@ -212,21 +212,38 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 String monitoruifileSourcePath = Path.Combine(monitorFilePath, MONITORUIDLL);
                 String monitoruifileDestinationPath = Path.Combine(Environment.SystemDirectory, MONITORUIDLL);
 
-                Spooler.stop();
+                // The spooler has the DLL of a registered monitor loaded. It only has to stop (which
+                // interrupts all printing on the computer) if such a DLL must be replaced.
+                Spooler.EnsureRunning();
+                bool monitorRegistered = IsMonitorRegistered(PORTMONITOR);
+                bool filesAreCurrent = FilesAreEqual(monitorfileSourcePath, monitorfileDestinationPath) &&
+                                       FilesAreEqual(monitoruifileSourcePath, monitoruifileDestinationPath);
 
-                try
+                if (filesAreCurrent)
                 {
-                    File.Copy(monitoruifileSourcePath, monitoruifileDestinationPath, true);
+                    Console.WriteLine("Port monitor files are up to date.");
                 }
-                catch { }
-
-                try
+                else
                 {
-                    File.Copy(monitorfileSourcePath, monitorfileDestinationPath, true);
-                }
-                catch { }
+                    bool copied = false;
+                    if (!monitorRegistered)
+                        // not loaded by the spooler: no need to stop it
+                        copied = CopyMonitorFile(monitoruifileSourcePath, monitoruifileDestinationPath) &&
+                                 CopyMonitorFile(monitorfileSourcePath, monitorfileDestinationPath);
 
-                Spooler.start();
+                    if (!copied)
+                    {
+                        Console.WriteLine("Port monitor files are replaced while the spooler is stopped.");
+                        Spooler.stop();
+                        copied = CopyMonitorFile(monitoruifileSourcePath, monitoruifileDestinationPath);
+                        copied = CopyMonitorFile(monitorfileSourcePath, monitorfileDestinationPath) && copied;
+                        Spooler.start();
+                    }
+
+                    Console.WriteLine(copied ? "Port monitor files copied." : "Port monitor files could not be copied.");
+                }
+
+                Spooler.EnsureRunning();
 
                 MONITOR_INFO_2 newMonitor = new MONITOR_INFO_2();
                 newMonitor.pName = PORTMONITOR;
@@ -237,16 +254,28 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 else
                 {
                     var addMonitorError = Marshal.GetLastWin32Error();
-                    if (DoesMonitorExist(PORTMONITOR))
+                    if (IsMonitorRegistered(PORTMONITOR))
                     {
                         // Still registered, e.g. because further clawPDF printers kept it in use during an
-                        // update: keep using it (the new DLL was copied above and is loaded by the spooler)
+                        // update: keep using it (a changed DLL was replaced above and is loaded by the spooler)
                         Console.WriteLine(String.Format("Port monitor {0} already installed.", PORTMONITOR));
                         monitorAdded = true;
                     }
                     else
-                        Console.WriteLine(String.Format("Could not add port monitor {0}", PORTMONITOR) + Environment.NewLine +
-                                                  String.Format(WIN32ERROR, addMonitorError.ToString()));
+                    {
+                        // The monitor can be registered without being loaded (its DLL was missing when the
+                        // spooler started). A restart of the spooler loads it.
+                        Console.WriteLine(String.Format("Could not add port monitor {0} ({1}), restarting the spooler.",
+                            PORTMONITOR, String.Format(WIN32ERROR, addMonitorError.ToString())));
+                        Spooler.stop();
+                        Spooler.start();
+
+                        if (IsMonitorRegistered(PORTMONITOR) || AddPortMonitor(newMonitor))
+                            monitorAdded = true;
+                        else
+                            Console.WriteLine(String.Format("Could not add port monitor {0}", PORTMONITOR) + Environment.NewLine +
+                                              String.Format(WIN32ERROR, Marshal.GetLastWin32Error().ToString()));
+                    }
                 }
                 //}
                 //else
@@ -310,12 +339,8 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
             bool monitorRemoved = false;
             if ((NativeMethods.DeleteMonitor(null, ENVIRONMENT, PORTMONITOR)) != 0)
             {
+                // the DLL is removed by the caller, once
                 monitorRemoved = true;
-                // Try to remove the monitor DLL now
-                if (!DeleteclawPDFPortMonitorDll())
-                {
-                    Console.WriteLine("Could not remove port monitor dll.");
-                }
             }
             return monitorRemoved;
         }
@@ -327,17 +352,6 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
 
         private bool DeletePortMonitorDll(String monitorDll, string monitoruiDLL)
         {
-            ProcessStartInfo processStartInfo = new ProcessStartInfo();
-            processStartInfo.FileName = System.IO.Path.Combine(System.Environment.SystemDirectory, "net.exe");
-            processStartInfo.Arguments = "stop spooler";
-            processStartInfo.RedirectStandardOutput = true;
-            processStartInfo.RedirectStandardError = true;
-            processStartInfo.UseShellExecute = false;
-            processStartInfo.CreateNoWindow = true;
-            processStartInfo.WindowStyle = ProcessWindowStyle.Hidden;
-
-            Process.Start(processStartInfo).WaitForExit(1000 * 60);
-
             bool monitorDllRemoved = false;
 
             String monitorDllFullPathname = String.Empty;
@@ -347,10 +361,26 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 oldRedirectValue = DisableWow64Redirection();
 
                 monitorDllFullPathname = Path.Combine(Environment.SystemDirectory, monitorDll);
+                String monitorUiDllFullPathname = Path.Combine(Environment.SystemDirectory, monitoruiDLL);
 
-                File.Delete(monitorDllFullPathname);
-                monitorDllRemoved = true;
-                File.Delete(Path.Combine(Environment.SystemDirectory, monitoruiDLL));
+                // After the monitor was removed the spooler has released the DLL. Only if it is still
+                // in use, the spooler is stopped to delete it.
+                monitorDllRemoved = TryDeleteFile(monitorDllFullPathname);
+                if (!monitorDllRemoved)
+                {
+                    Console.WriteLine("The port monitor dll is in use, it is deleted while the spooler is stopped.");
+                    Spooler.stop();
+                    monitorDllRemoved = TryDeleteFile(monitorDllFullPathname);
+                    TryDeleteFile(monitorUiDllFullPathname);
+                    Spooler.start();
+                }
+                else
+                {
+                    TryDeleteFile(monitorUiDllFullPathname);
+                }
+
+                if (!monitorDllRemoved)
+                    Console.WriteLine(String.Format(FILENOTDELETED_INUSE, monitorDllFullPathname));
             }
             catch (Win32Exception windows32Ex)
             {
@@ -359,16 +389,6 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 // to try to uninstall
                 Console.WriteLine(NATIVE_COULDNOTENABLE64REDIRECTION + String.Format(WIN32ERROR, windows32Ex.NativeErrorCode.ToString()));
                 throw;
-            }
-            catch (IOException)
-            {
-                // File still in use
-                Console.WriteLine(String.Format(FILENOTDELETED_INUSE, monitorDllFullPathname));
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // File is readonly, or file permissions do not allow delete
-                Console.WriteLine(String.Format(FILENOTDELETED_INUSE, monitorDllFullPathname));
             }
             finally
             {
@@ -385,12 +405,27 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 }
             }
 
-            processStartInfo.Arguments = "start spooler";
-            processStartInfo.WindowStyle = ProcessWindowStyle.Hidden;
-
-            Process.Start(processStartInfo).WaitForExit(1000 * 60);
-
             return monitorDllRemoved;
+        }
+
+        /// <returns>true if the file does not exist afterwards</returns>
+        private static bool TryDeleteFile(String file)
+        {
+            try
+            {
+                File.Delete(file);
+                return true;
+            }
+            catch (IOException)
+            {
+                // file still in use
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // a loaded DLL, a read-only file or missing permissions
+                return false;
+            }
         }
 
         private bool AddPortMonitor(MONITOR_INFO_2 newMonitor)
@@ -411,6 +446,82 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 monitorDeleted = true;
             }
             return monitorDeleted;
+        }
+
+        /// <summary>Like DoesMonitorExist, but a spooler that can't be asked counts as "not registered"</summary>
+        private bool IsMonitorRegistered(String monitorName)
+        {
+            try
+            {
+                return DoesMonitorExist(monitorName);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Could not enumerate the port monitors: " + ex.Message);
+                return false;
+            }
+        }
+
+        private static bool FilesAreEqual(String first, String second)
+        {
+            try
+            {
+                if (!File.Exists(first) || !File.Exists(second))
+                    return false;
+                if (new FileInfo(first).Length != new FileInfo(second).Length)
+                    return false;
+
+                // a loaded DLL can be read while it is in use
+                byte[] a, b;
+                using (var stream = new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    a = new byte[stream.Length];
+                    ReadAll(stream, a);
+                }
+
+                using (var stream = new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    b = new byte[stream.Length];
+                    ReadAll(stream, b);
+                }
+
+                if (a.Length != b.Length)
+                    return false;
+                for (int i = 0; i < a.Length; i++)
+                    if (a[i] != b[i])
+                        return false;
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static void ReadAll(Stream stream, byte[] buffer)
+        {
+            int offset = 0;
+            while (offset < buffer.Length)
+            {
+                int read = stream.Read(buffer, offset, buffer.Length - offset);
+                if (read <= 0)
+                    throw new EndOfStreamException();
+                offset += read;
+            }
+        }
+
+        private static bool CopyMonitorFile(String source, String destination)
+        {
+            try
+            {
+                File.Copy(source, destination, true);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(String.Format("Could not copy {0}: {1}", Path.GetFileName(source), ex.Message));
+                return false;
+            }
         }
 
         private bool DoesMonitorExist(String monitorName)
@@ -498,6 +609,9 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
 
             Stack<undoInstall> undoInstallActions = new Stack<undoInstall>();
 
+            // an earlier step (e.g. the removal of the previous version) may have left the spooler stopped
+            Spooler.EnsureRunning();
+
             String driverDirectory = RetrievePrinterDriverDirectory();
             undoInstallActions.Push(this.DeleteclawPDFPortMonitorDll);
             ConfigureclawPDFPort(outputHandlerCommand);
@@ -583,6 +697,8 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
         {
             bool printerUninstalledCleanly = true;
 
+            Spooler.EnsureRunning();
+
             if (!DeleteclawPDFPrinter())
                 printerUninstalledCleanly = false;
             if (!RemoveclawPDFPrinterDriver())
@@ -593,7 +709,14 @@ namespace clawSoft.clawPDF.SetupHelper.Driver
                 printerUninstalledCleanly = false;
             if (!RemoveclawPDFPortConfig())
                 printerUninstalledCleanly = false;
-            DeleteclawPDFPortMonitorDll();
+
+            // Further clawPDF printers keep the port monitor registered (e.g. during an update). Its DLL
+            // must stay then: the spooler has it loaded, and without it those printers stop working.
+            if (IsMonitorRegistered(PORTMONITOR))
+                Console.WriteLine("The port monitor is still in use by further printers and stays installed.");
+            else
+                DeleteclawPDFPortMonitorDll();
+
             return printerUninstalledCleanly;
         }
 

@@ -11,6 +11,8 @@ namespace clawSoft.clawPDF.SetupHelper
     {
         private static void Main(string[] args)
         {
+            StartLog(args);
+
             var showUsage = true;
 
             var clp = new CommandLineParser(args);
@@ -24,14 +26,15 @@ namespace clawSoft.clawPDF.SetupHelper
                     {
                         case "add":
 
-                            Actions.InstallclawPDFPrinter();
+                            Console.WriteLine("Installation finished: " + Actions.InstallclawPDFPrinter());
                             for (int i = 0; i < 3; i++)
                             {
                                 if (Actions.IsRepairRequired())
                                 {
+                                    Console.WriteLine("No clawPDF printer found, repairing (attempt " + (i + 1) + ").");
                                     Actions.UninstallclawPDFPrinter();
                                     Actions.WaitForPrintSpooler();
-                                    Actions.InstallclawPDFPrinter();
+                                    Console.WriteLine("Installation finished: " + Actions.InstallclawPDFPrinter());
                                 }
                             }
                             break;
@@ -148,6 +151,66 @@ namespace clawSoft.clawPDF.SetupHelper
             Console.WriteLine();
             Console.WriteLine("usage:");
             Console.WriteLine("SetupHelper.exe [/Driver=Add|Remove [/AllPrinters]] [/Printer=Add|Remove /Name=Printer[,Printer2,...]] [/FileExtensions=Add|Remove] [/ComInterface=Register|Unregister]");
+        }
+
+        /// <summary>
+        ///     SetupHelper has no console: what it reports is written to SetupHelper.log in the installation
+        ///     folder (only administrators can write there), so a failed installation can be analysed.
+        /// </summary>
+        private static void StartLog(string[] args)
+        {
+            try
+            {
+                var folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+                if (folder == null)
+                    return;
+
+                var file = Path.Combine(folder, "SetupHelper.log");
+                if (File.Exists(file) && new FileInfo(file).Length > 512 * 1024)
+                    File.Delete(file);
+
+                var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                Console.SetOut(new LogWriter(new StreamWriter(stream) { AutoFlush = true }));
+                Console.WriteLine("==== SetupHelper " + Assembly.GetExecutingAssembly().GetName().Version + " " +
+                                  string.Join(" ", args) + " (" + Environment.UserName + ")");
+            }
+            catch (Exception)
+            {
+                // without a log the work is done all the same
+            }
+        }
+
+        /// <summary>Prefixes every line with the time</summary>
+        private class LogWriter : TextWriter
+        {
+            private readonly TextWriter _writer;
+
+            public LogWriter(TextWriter writer)
+            {
+                _writer = writer;
+            }
+
+            public override System.Text.Encoding Encoding => _writer.Encoding;
+
+            public override void Write(char value)
+            {
+                _writer.Write(value);
+            }
+
+            public override void Write(string value)
+            {
+                _writer.Write(value);
+            }
+
+            public override void WriteLine()
+            {
+                _writer.WriteLine();
+            }
+
+            public override void WriteLine(string value)
+            {
+                _writer.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + value);
+            }
         }
 
         private static void AddExplorerIntegration()

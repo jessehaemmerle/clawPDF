@@ -272,7 +272,9 @@ CPort::~CPort()
 		m_threadData.lpBuffer = NULL;
 		LeaveCriticalSection(&m_threadData.csBuffer);
 		SetEvent(m_hWorkEvt);
-		WaitForSingleObject(m_hDoneEvt, INFINITE);
+		//never wait without limit here: if the write thread can't answer, unloading the monitor would hang
+		if (WaitForSingleObject(m_hDoneEvt, 5000) != WAIT_OBJECT_0)
+			TerminateThread(m_hWriteThread, 1);
 		CloseHandle(m_hWriteThread);
 		m_hWriteThread = NULL;
 	}

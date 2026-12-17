@@ -73,7 +73,7 @@ namespace clawSoft.clawPDF.PDFProcessing
                 repetition = BackgroundRepetition.RepeatLastPage;
             }
 
-            var backgroundPdfDoc = new PdfDocument(new PdfReader(backgroundFile));
+            var backgroundPdfDoc = new PdfDocument(OpenBackground(backgroundFile));
 
             Logger.Debug("BackgroundFile: " + System.IO.Path.GetFullPath(backgroundFile));
             var nBackground = backgroundPdfDoc.GetNumberOfPages();
@@ -112,6 +112,22 @@ namespace clawSoft.clawPDF.PDFProcessing
         }
 
         /// <summary>Text of the first pages of the document (for the automatic paper selection)</summary>
+        // papers above this size are read from the file as needed
+        private const long MaxBackgroundInMemory = 64L * 1024 * 1024;
+
+        /// <summary>
+        ///     Opens the background (paper) file. The PDF library reads a file in many small pieces, which is
+        ///     slow when the paper is on a network share: the file is read in one go and parsed from memory.
+        ///     This also releases the file at once, so it can be replaced on the share while jobs run.
+        /// </summary>
+        private static PdfReader OpenBackground(string backgroundFile)
+        {
+            if (new FileInfo(backgroundFile).Length > MaxBackgroundInMemory)
+                return new PdfReader(backgroundFile);
+
+            return new PdfReader(new MemoryStream(File.ReadAllBytes(backgroundFile)));
+        }
+
         private static string ExtractText(PdfDocument pdfDocument, int maxPages)
         {
             var text = new System.Text.StringBuilder();
