@@ -82,6 +82,10 @@ namespace clawSoft.clawPDF.Mail
             // Outlook inserts the signature when the mail is displayed, so the body is added afterwards
             mail.Display();
 
+            // When clawPDF runs for a print job, it is a background process: Windows does not let the
+            // new e-mail window come to the front, so it would open hidden behind the printing program.
+            BringToFront(mail);
+
             // From here on the e-mail window is open: problems with the body must not make the action
             // fail, otherwise a second e-mail window would be opened by the fallback.
             try
@@ -100,6 +104,123 @@ namespace clawSoft.clawPDF.Mail
 
             return true;
         }
+
+        /// <summary>
+        ///     Brings the window of the new e-mail (Outlook inspector) in front of all other windows.
+        ///     Activation is restricted by Windows' foreground lock, but changing the z-order is not:
+        ///     the window is made topmost for a moment, restored if minimized, and flashed in the taskbar.
+        /// </summary>
+        private void BringToFront(dynamic mail)
+        {
+            try
+            {
+                var inspector = mail.GetInspector;
+                try
+                {
+                    inspector.Activate();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug(ex, "Inspector.Activate failed");
+                }
+
+                var hwnd = IntPtr.Zero;
+                try
+                {
+                    if (inspector is IOleWindow oleWindow)
+                        oleWindow.GetWindow(out hwnd);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug(ex, "IOleWindow.GetWindow failed");
+                }
+
+                // fallback: Outlook's inspector windows have the class "rctrl_renwnd32" and the caption
+                // of the inspector
+                if (hwnd == IntPtr.Zero)
+                {
+                    string caption = inspector.Caption;
+                    if (!string.IsNullOrEmpty(caption))
+                        hwnd = FindWindow("rctrl_renwnd32", caption);
+                }
+
+                if (hwnd == IntPtr.Zero)
+                {
+                    _logger.Error("Could not find the window of the new e-mail to bring it to the front");
+                    return;
+                }
+
+                if (IsIconic(hwnd))
+                    ShowWindow(hwnd, SwRestore);
+
+                SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow);
+                SetWindowPos(hwnd, HwndNoTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpShowWindow);
+
+                if (!SetForegroundWindow(hwnd))
+                {
+                    var flash = new FlashWInfo
+                    {
+                        cbSize = (uint)Marshal.SizeOf(typeof(FlashWInfo)),
+                        hwnd = hwnd,
+                        dwFlags = FlashwAll | FlashwTimerNoFg,
+                        uCount = 3
+                    };
+                    FlashWindowEx(ref flash);
+                }
+
+                _logger.Info("E-mail window brought to the front");
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, "Could not bring the e-mail window to the front");
+            }
+        }
+
+        [ComImport]
+        [Guid("00000114-0000-0000-C000-000000000046")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IOleWindow
+        {
+            void GetWindow(out IntPtr phwnd);
+            void ContextSensitiveHelp([MarshalAs(UnmanagedType.Bool)] bool fEnterMode);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FlashWInfo
+        {
+            public uint cbSize;
+            public IntPtr hwnd;
+            public uint dwFlags;
+            public uint uCount;
+            public uint dwTimeout;
+        }
+
+        private static readonly IntPtr HwndTopmost = new IntPtr(-1);
+        private static readonly IntPtr HwndNoTopmost = new IntPtr(-2);
+        private const uint SwpNoSize = 0x0001;
+        private const uint SwpNoMove = 0x0002;
+        private const uint SwpShowWindow = 0x0040;
+        private const int SwRestore = 9;
+        private const uint FlashwAll = 0x00000003;
+        private const uint FlashwTimerNoFg = 0x0000000C;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool FlashWindowEx(ref FlashWInfo pwfi);
 
         /// <summary>
         ///     Outlook's object model guard (Trust Center, "Programmatic Access") can block READING the body
