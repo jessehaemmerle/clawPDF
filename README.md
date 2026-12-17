@@ -259,7 +259,7 @@ für Intune und Gruppenrichtlinien steht in
 | Was | Wie |
 |---|---|
 | Programm | MSI per Intune (Branchenspezifische App) oder GPO-Softwareinstallation |
-| Zusätzliche Drucker, z. B. „clawPDF Rechnung“ | MSI-Eigenschaft `PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"` oder Skript als SYSTEM: `SetupHelper.exe /Printer=Add /Name="clawPDF Rechnung,clawPDF Briefpapier"` |
+| Zusätzliche Drucker, z. B. „clawPDF Rechnung“ | automatisch aus der zentralen Konfigurationsdatei, oder von Hand: MSI-Eigenschaft `PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"` oder Skript als SYSTEM: `SetupHelper.exe /Printer=Add /Name="clawPDF Rechnung,clawPDF Briefpapier"` |
 | Profile und Papier je Drucker | **zentrale Konfigurationsdatei**, siehe unten |
 | Papier-Bibliothek | Registry `HKLM\SOFTWARE\clawSoft\clawPDF`, Wert `StationeryFolder` |
 
@@ -294,8 +294,12 @@ für Intune und Gruppenrichtlinien steht in
 * Nur Profile und Drucker-Zuordnungen werden übernommen, keine Programmeinstellungen wie
   Sprache oder Design.
 * Keine Passwörter (SMTP/FTP) in zentralen Profilen speichern: Die Datei ist für alle lesbar.
-* **Die Drucker selbst legt die Datei nicht an.** Eine Zuordnung gilt nur, wenn es den Drucker
-  auf dem Rechner gibt. Die Drucker deshalb mit dem MSI verteilen, z. B.:
+* **Die Drucker der Datei werden automatisch angelegt:** Eine geplante Aufgabe des Setups
+  („clawPDF central printers“, läuft als SYSTEM bei Rechnerstart, Anmeldung und einmal täglich)
+  legt jeden in der Datei zugeordneten Drucker an, den es auf dem Rechner noch nicht gibt. Sie
+  entfernt nie Drucker. Der Rechner (das Computerkonto) braucht dafür Lesezugriff auf die Datei.
+  Abschalten: Registry-Wert `CentralPrinters` = `0` neben `CentralConfigFile`.
+* Drucker lassen sich auch ohne zentrale Datei mit dem MSI verteilen, z. B.:
 
   ```bat
   msiexec /i clawPDF_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn

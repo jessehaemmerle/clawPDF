@@ -120,6 +120,17 @@ jobs:
       - name: Smoke test - install
         run: |
           "TESTS_STARTED=$((Get-Date).ToString('o'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+          # a central configuration file that names a printer: the setup must create it
+          $central = "$env:RUNNER_TEMP\central-printers"
+          New-Item -ItemType Directory $central -Force | Out-Null
+          @('[ApplicationSettings\PrinterMappings]', 'numClasses=2', '',
+            '[ApplicationSettings\PrinterMappings\0]', 'PrinterName=clawPDF Zentral', 'ProfileGuid=DefaultGuid', '',
+            '[ApplicationSettings\PrinterMappings\1]', 'PrinterName=kein,gueltiger Name', 'ProfileGuid=DefaultGuid') |
+            Set-Content "$central\zentral.ini" -Encoding utf8
+          New-Item 'HKLM:\SOFTWARE\Policies\clawSoft\clawPDF' -Force | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\Policies\clawSoft\clawPDF' -Name CentralConfigFile -Value "$central\zentral.ini"
+
           $msi = (Get-ChildItem dist\*.msi).FullName
           # PRINTERS: further printers for central deployment
           $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -142,6 +153,11 @@ jobs:
           foreach ($name in 'clawPDF Rechnung', 'clawPDF Briefpapier') {
             if (-not (Get-Printer -Name $name -ErrorAction SilentlyContinue)) { Write-Host "::error title=Install::PRINTERS did not create '$name'"; exit 1 }
           }
+          if (-not (Get-Printer -Name 'clawPDF Zentral' -ErrorAction SilentlyContinue)) { Write-Host "::error title=Install::the printer of the central configuration file was not created"; exit 1 }
+          $task = Get-ScheduledTask -TaskName 'clawPDF central printers' -ErrorAction SilentlyContinue
+          if (-not $task) { Write-Host "::error title=Install::the scheduled task for central printers is missing"; exit 1 }
+          Write-Host "::notice title=Central printers::task '$($task.TaskName)' runs as $($task.Principal.UserId) with $(@($task.Triggers).Count) triggers: $((@($task.Triggers) | ForEach-Object { $_.CimClass.CimClassName -replace 'MSFT_Task|Trigger', '' }) -join ', ')"
+          if ($task.Principal.UserId -ne 'SYSTEM') { Write-Host "::error title=Install::the task does not run as SYSTEM"; exit 1 }
           $port = Get-PrinterPort -Name $printer.PortName
           Write-Host "::notice title=Printer::$($printer.Name) | port $($printer.PortName) ($($port.Description)) | driver $($printer.DriverName)"
           $dir = "${env:ProgramFiles(x86)}\clawPDF"
@@ -149,6 +165,48 @@ jobs:
           Write-Host "::notice title=Installed::$dir | clawPDF.exe $($exe.VersionInfo.FileVersion) | $((Get-ChildItem $dir -Recurse -File).Count) files"
           $com = Test-Path 'Registry::HKEY_CLASSES_ROOT\clawPDF.JobQueue'
           Write-Host "::notice title=COM::ProgId clawPDF.JobQueue registered: $com"
+
+      # A printer that is added to the central file must appear by the scheduled task alone,
+      # which runs as LocalSystem like it does at computer start, logon and once a day.
+      - name: Central printers - the scheduled task creates new printers
+        run: |
+          $ini = "$env:RUNNER_TEMP\central-printers\zentral.ini"
+          $key = 'HKLM:\SOFTWARE\Policies\clawSoft\clawPDF'
+          $taskName = 'clawPDF central printers'
+
+          function Add-CentralPrinter([int] $index, [string] $name) {
+            (Get-Content $ini) -replace '^numClasses=.*$', "numClasses=$($index + 1)" | Set-Content $ini -Encoding utf8
+            Add-Content $ini -Value @('', "[ApplicationSettings\PrinterMappings\$index]", "PrinterName=$name", 'ProfileGuid=DefaultGuid') -Encoding utf8
+          }
+          function Invoke-Task {
+            Start-ScheduledTask -TaskName $taskName
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            Start-Sleep -Seconds 2
+            while ((Get-ScheduledTask -TaskName $taskName).State -eq 'Running' -and $watch.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Milliseconds 500 }
+            Start-Sleep -Seconds 2
+            (Get-ScheduledTaskInfo -TaskName $taskName).LastTaskResult
+          }
+
+          try {
+            Add-CentralPrinter 2 'clawPDF Zentral 2'
+            $result = Invoke-Task
+            $created = [bool](Get-Printer -Name 'clawPDF Zentral 2' -ErrorAction SilentlyContinue)
+            $kept = [bool](Get-Printer -Name 'clawPDF Zentral' -ErrorAction SilentlyContinue)
+
+            # switched off by the administrator: nothing may be created
+            Set-ItemProperty $key -Name CentralPrinters -Value 0 -Type DWord
+            Add-CentralPrinter 3 'clawPDF Zentral 3'
+            $resultOff = Invoke-Task
+            $createdOff = [bool](Get-Printer -Name 'clawPDF Zentral 3' -ErrorAction SilentlyContinue)
+
+            Write-Host "---- SetupHelper.log ----"
+            Get-Content "${env:ProgramFiles(x86)}\clawPDF\SetupHelper.log" -Tail 25 | Write-Host
+            Write-Host "::notice title=Central printers::task result $result, new printer created: $created, existing printer kept: $kept | switched off: task result $resultOff, printer created: $createdOff"
+            if (-not $created -or -not $kept -or $createdOff -or $result -ne 0) { exit 1 }
+          }
+          finally {
+            Remove-ItemProperty $key -Name CentralConfigFile, CentralPrinters -ErrorAction SilentlyContinue
+          }
 
       - name: Smoke test - print a test page
         continue-on-error: true
@@ -226,7 +284,8 @@ jobs:
           if (Get-Printer -Name clawPDF -ErrorAction SilentlyContinue) { Write-Host "::error title=Uninstall::printer still present"; exit 1 }
           $left = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
           if ($left) { Write-Host "::error title=Uninstall::printers still present: $left"; exit 1 }
-          Write-Host "::notice title=Uninstall::all clawPDF printers removed, exit code 0"
+          if (Get-ScheduledTask -TaskName 'clawPDF central printers' -ErrorAction SilentlyContinue) { Write-Host "::error title=Uninstall::the scheduled task is still present"; exit 1 }
+          Write-Host "::notice title=Uninstall::all clawPDF printers and the scheduled task removed, exit code 0"
 
       # --- previous release -> new build ---------------------------------------------------------
       # The latest published release is installed first. It is measured, then the new MSI is
@@ -310,6 +369,7 @@ jobs:
           $shipped = (Get-FileHash "$dir\clawmon\$arch\clawmon.dll").Hash
           $active = (Get-FileHash "$env:WINDIR\System32\clawmon.dll").Hash
           if ($shipped -ne $active) { Write-Host "::error title=Upgrade test::the port monitor was not replaced by the update"; exit 1 }
+          if (-not (Get-ScheduledTask -TaskName 'clawPDF central printers' -ErrorAction SilentlyContinue)) { Write-Host "::error title=Upgrade test::the scheduled task for central printers is missing after the update"; exit 1 }
           # the old version must be gone, also when only the fourth part of the version changed
           if ($products.Count -ne 1) { Write-Host "::error title=Upgrade test::expected one installed clawPDF, found $($products.Count)"; exit 1 }
           Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -394,6 +454,7 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Host "::error title=Upgrade test::uninstall failed ($($p.ExitCode))"; exit 1 }
           $left = (Get-Printer | Where-Object DriverName -eq 'clawPDF Virtual Printer' | ForEach-Object Name) -join ', '
           if ($left) { Write-Host "::error title=Upgrade test::printers left after uninstall: $left"; exit 1 }
+          if (Get-ScheduledTask -TaskName 'clawPDF central printers' -ErrorAction SilentlyContinue) { Write-Host "::error title=Upgrade test::the scheduled task is left after uninstall"; exit 1 }
           $crashes = @(.github\scripts\Get-SpoolerCrashes.ps1 -Since ([datetime] $env:TESTS_STARTED))
           Write-Host "::notice title=Spooler::crashes and unexpected ends during all tests: $($crashes.Count) $($crashes -join ' | ')"
 

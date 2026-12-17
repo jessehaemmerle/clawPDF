@@ -59,6 +59,7 @@
         <File Id="SetupHelperExe" Source="$(var.PayloadDir)\SetupHelper.exe" KeyPath="yes" />
         <!-- SetupHelper writes what it does to this file -->
         <RemoveFile Id="RemoveSetupHelperLog" Name="SetupHelper.log" On="uninstall" />
+        <RemoveFile Id="RemoveTaskDefinition" Name="CentralPrinters.task.xml" On="uninstall" />
       </Component>
 
       <Files Directory="INSTALLFOLDER" Include="$(var.PayloadDir)\**">
@@ -98,6 +99,14 @@
     <Property Id="PRINTERS" Secure="yes" />
     <CustomAction Id="AddPrinters" FileRef="SetupHelperExe" ExeCommand="/Printer=Add /Name=&quot;[PRINTERS]&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
 
+    <!-- Scheduled task (LocalSystem; computer start, logon, daily) that creates the printers named
+         in the central configuration file. Without such a file it does nothing. The printers of the
+         file are also created right away during the installation. -->
+    <CustomAction Id="RollbackCentralPrinterTask" FileRef="SetupHelperExe" ExeCommand="/CentralPrinterTask=Remove" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CentralPrinterTaskAdd" FileRef="SetupHelperExe" ExeCommand="/CentralPrinterTask=Add" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CentralPrintersAdd" FileRef="SetupHelperExe" ExeCommand="/Printer=Central" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CentralPrinterTaskRemove" FileRef="SetupHelperExe" ExeCommand="/CentralPrinterTask=Remove" Execute="deferred" Impersonate="no" Return="ignore" />
+
     <InstallExecuteSequence>
       <!-- install / repair -->
       <Custom Action="RollbackComUnregister" After="InstallFiles" Condition="NOT REMOVE~=&quot;ALL&quot;" />
@@ -106,9 +115,13 @@
       <Custom Action="DriverAdd" After="DriverRemoveBeforeAdd" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="ComRegister" After="DriverAdd" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="AddPrinters" After="ComRegister" Condition="PRINTERS AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="RollbackCentralPrinterTask" After="AddPrinters" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="CentralPrinterTaskAdd" After="RollbackCentralPrinterTask" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="CentralPrintersAdd" After="CentralPrinterTaskAdd" Condition="NOT REMOVE~=&quot;ALL&quot;" />
 
       <!-- uninstall: removes every clawPDF printer. When a newer version replaces this one
            (UPGRADINGPRODUCTCODE), only the driver is refreshed and further printers stay. -->
+      <Custom Action="CentralPrinterTaskRemove" Before="DriverRemoveAll" Condition="REMOVE~=&quot;ALL&quot;" />
       <Custom Action="DriverRemoveAll" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="DriverRemove" After="DriverRemoveAll" Condition="REMOVE~=&quot;ALL&quot; AND UPGRADINGPRODUCTCODE" />
       <Custom Action="ComUnregister" After="DriverRemove" Condition="REMOVE~=&quot;ALL&quot;" />

@@ -7,7 +7,7 @@ ohne dass Benutzer etwas tun müssen.
 | Was | Wo es herkommt |
 |---|---|
 | Programm | MSI, verteilt per Intune oder Gruppenrichtlinie |
-| Drucker, z. B. „clawPDF Rechnung“ | MSI-Eigenschaft `PRINTERS` oder `SetupHelper.exe /Printer=Add` |
+| Drucker, z. B. „clawPDF Rechnung“ | automatisch aus der zentralen INI (ab 0.9.17), sonst MSI-Eigenschaft `PRINTERS` oder `SetupHelper.exe /Printer=Add` |
 | Profile und Zuordnung Drucker → Profil/Papier | zentrale INI-Datei, Pfad in der Registry (`CentralConfigFile`) |
 | Papiervorlagen (Briefpapier usw.) | Ordner, Pfad in der Registry (`StationeryFolder`) |
 
@@ -36,14 +36,57 @@ Bei jedem Start liest clawPDF den Registry-Wert `CentralConfigFile`:
   danach eine Minute lang nicht mehr, damit ein Druckauftrag nicht hängen bleibt.
 * Wird der Registry-Wert entfernt, verschwinden die zentralen Profile und Zuordnungen beim
   nächsten Start wieder.
-* **Die INI legt keine Drucker an.** Eine Zuordnung wirkt nur, wenn es den Drucker auf dem
-  Rechner gibt. Deshalb werden die Drucker mit dem MSI verteilt (Schritt 3).
+* **Die Drucker der INI werden automatisch angelegt** (ab 0.9.17, siehe nächster Abschnitt).
+  Eine Zuordnung wirkt erst, wenn es den Drucker auf dem Rechner gibt.
 * Programmeinstellungen wie Sprache oder Design werden nicht übernommen.
 
 > **Sicherheit:** Wer die zentrale INI ändern darf, bestimmt die Profile aller Benutzer,
 > einschließlich Aktionen wie „Skript ausführen“. Schreibrechte auf die Datei bekommt deshalb
 > nur die IT. Die Datei ist für alle Benutzer lesbar: **keine Passwörter** (SMTP, FTP) in
 > zentralen Profilen speichern.
+
+## Drucker aus der zentralen INI
+
+clawPDF selbst läuft mit den Rechten des Benutzers und kann keine Drucker anlegen. Das Setup
+richtet deshalb die geplante Aufgabe **„clawPDF central printers“** ein. Sie läuft als SYSTEM
+
+* beim Rechnerstart,
+* bei jeder Benutzeranmeldung,
+* einmal täglich um 12 Uhr (wird nachgeholt, wenn der Rechner da aus war),
+* und einmal direkt bei der Installation oder dem Update von clawPDF.
+
+Die Aufgabe liest die zentrale INI und legt jeden dort zugeordneten Drucker an, den es auf dem
+Rechner noch nicht gibt. Ein neuer Drucker muss also nur noch in die INI. Ohne den Registry-Wert
+`CentralConfigFile` tut die Aufgabe nichts.
+
+* **Es wird nur angelegt, nie entfernt.** Ein Drucker, der aus der INI verschwindet, bleibt auf
+  den Rechnern. Zum Entfernen: `SetupHelper.exe /Printer=Remove /Name="clawPDF Alt"` als
+  Administrator, oder in clawPDF unter Anwendungseinstellungen → Drucker.
+* **Der Rechner braucht Lesezugriff auf die Datei.** SYSTEM greift mit dem Computerkonto auf
+  eine Freigabe zu. Die Freigabe muss also „Domänencomputer“ lesen lassen. Reine Cloud-Geräte
+  erreichen eine Freigabe so nicht; für sie die INI lokal verteilen (Intune, Variante B).
+  Pfade mit benutzerbezogenen Variablen wie `%LOGONSERVER%` oder `%USERPROFILE%` funktionieren
+  für die Aufgabe nicht.
+* **Kurze Druckunterbrechung:** Wenn ein Drucker angelegt wurde, startet die Druckwarteschlange
+  einmal neu. Das passiert nur an dem Tag, an dem ein neuer Drucker dazukommt.
+* **Alle Drucker der Datei:** Die mit „Einstellungen in Datei speichern“ erzeugte INI enthält
+  jeden clawPDF-Drucker des Referenz-PCs, auch Testdrucker. Vor dem Speichern dort aufräumen.
+  Es werden höchstens 50 Drucker aus einer Datei angelegt, ungültige Namen werden übersprungen.
+* **Abschalten:** Registry-Wert `CentralPrinters` = `0` (REG_DWORD oder REG_SZ) im selben
+  Schlüssel wie `CentralConfigFile`. Die Profile und Zuordnungen werden dann weiter übernommen,
+  die Drucker verteilst du selbst.
+* **Sofort auslösen** (als Administrator), statt auf Anmeldung oder Neustart zu warten:
+
+  ```bat
+  schtasks /Run /TN "clawPDF central printers"
+  ```
+
+* Was die Aufgabe getan hat, steht in `C:\Program Files (x86)\clawPDF\SetupHelper.log`
+  (Zeilen mit `Central printers:`).
+
+> **Sicherheit:** Wer die zentrale INI ändern darf, legt damit auf allen Rechnern Drucker an.
+> Es sind nur clawPDF-Drucker, und die Namen werden geprüft. Schreibrechte auf die Datei bleiben
+> trotzdem der IT vorbehalten.
 
 ## Schritt 1: Zentrale INI erstellen
 
@@ -52,7 +95,7 @@ Am besten an einem Referenz-PC, auf dem die zentrale Verwaltung (noch) **nicht**
 1. clawPDF installieren und dieselben Drucker anlegen wie später auf allen Rechnern, z. B.:
 
    ```bat
-   msiexec /i clawPDF_0.9.16.1_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"
+   msiexec /i clawPDF_0.9.17_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"
    ```
 
 2. In clawPDF unter **Profileinstellungen** die Profile anlegen (z. B. Outlook-Mail,
@@ -104,8 +147,8 @@ So läuft das Skript unabhängig von der PowerShell-Ausführungsrichtlinie der R
 *Domänencomputer*, brauchen Lesezugriff):
 
 ```powershell
-$msi      = '\\fileserver\clawPDF$\clawPDF_0.9.16.1_setup.msi'
-$version  = [version]'0.9.16.1'
+$msi      = '\\fileserver\clawPDF$\clawPDF_0.9.17_setup.msi'
+$version  = [version]'0.9.17.0'
 $printers = 'clawPDF Rechnung,clawPDF Briefpapier'
 
 $dir = "${env:ProgramFiles(x86)}\clawPDF"
@@ -165,7 +208,7 @@ Wirksam nach `gpupdate /force`. Das Startskript läuft beim nächsten Neustart.
    verpacken:
 
    ```bat
-   IntuneWinAppUtil.exe -c C:\Pakete\clawPDF -s clawPDF_0.9.16.1_setup.msi -o C:\Pakete\out
+   IntuneWinAppUtil.exe -c C:\Pakete\clawPDF -s clawPDF_0.9.17_setup.msi -o C:\Pakete\out
    ```
 
 2. Intune Admin Center → **Apps → Windows → Hinzufügen → Windows-App (Win32)**, die
@@ -174,7 +217,7 @@ Wirksam nach `gpupdate /force`. Das Startskript läuft beim nächsten Neustart.
 
    | Feld | Wert |
    |---|---|
-   | Installationsbefehl | `msiexec /i "clawPDF_0.9.16.1_setup.msi" PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn /norestart` |
+   | Installationsbefehl | `msiexec /i "clawPDF_0.9.17_setup.msi" PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn /norestart` |
    | Deinstallationsbefehl | wird bei einer MSI automatisch eingetragen (`msiexec /x {Produktcode} /qn`) |
    | Installationsverhalten | System |
 
@@ -323,7 +366,9 @@ Dann clawPDF öffnen:
 
 * **INI auf der Freigabe:** Datei überschreiben. Gilt beim nächsten Start von clawPDF.
 * **INI lokal (Intune Variante B):** neue Paketversion wie oben.
-* **Neuer Drucker:** in `PRINTERS` bzw. im Startskript ergänzen **und** in der INI zuordnen.
+* **Neuer Drucker:** am Referenz-PC anlegen und zuordnen, INI neu speichern und verteilen. Die
+  Rechner legen ihn bei der nächsten Anmeldung, beim nächsten Start oder spätestens am nächsten
+  Tag an (ab 0.9.17). `PRINTERS` und das Startskript müssen dafür nicht mehr geändert werden.
 * **Zentrale Verwaltung beenden:** Registry-Wert entfernen (GPO-Element löschen bzw. Intune-Paket
   deinstallieren). Die zentralen Profile verschwinden beim nächsten Start.
 
@@ -336,7 +381,8 @@ Installation oder einem Update ein Drucker fehlt.
 | Beobachtung | Ursache und Lösung |
 |---|---|
 | Keine zentralen Profile | Registry-Wert fehlt oder Pfad falsch (`reg query` oben). Der Benutzer hat keinen Lesezugriff. Im Protokoll (Niveau „Warn“): `The central configuration … is not reachable` oder `… does not answer`. |
-| Profile da, aber ein Drucker hat nicht sein Profil/Papier | Der Drucker ist auf dem Rechner nicht installiert. Im Protokoll (Niveau „Info“): `The printer '…' is not installed on this computer`. Drucker über `PRINTERS` bzw. `SetupHelper.exe /Printer=Add` anlegen. |
+| Profile da, aber ein Drucker hat nicht sein Profil/Papier | Der Drucker ist auf dem Rechner (noch) nicht installiert. Im Protokoll (Niveau „Info“): `The printer '…' is not installed on this computer`. Die Aufgabe „clawPDF central printers“ legt ihn an; in `SetupHelper.log` steht, warum nicht (Datei für den Rechner nicht erreichbar, ungültiger Name, abgeschaltet). |
+| Neuer Drucker erscheint nicht | Aufgabe von Hand auslösen (`schtasks /Run /TN "clawPDF central printers"`) und `SetupHelper.log` lesen. Häufigste Ursache: Das Computerkonto darf die Freigabe nicht lesen. |
 | Änderungen am Referenz-PC sind nach Neustart weg | Dort ist die zentrale Verwaltung aktiv und hat die zentralen Profile wieder überschrieben. Siehe Schritt 1. |
 | Laptop zeigt alten Stand | Die Datei war nicht erreichbar, der letzte Stand wird verwendet. Aktualisiert sich, sobald die Datei wieder erreichbar ist. |
 | Umlaute in Profil- oder Druckernamen falsch | Die INI als UTF-8 speichern. Seit 0.9.16 werden auch ANSI-Dateien erkannt. |

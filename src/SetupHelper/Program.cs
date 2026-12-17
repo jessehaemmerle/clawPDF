@@ -63,9 +63,15 @@ namespace clawSoft.clawPDF.SetupHelper
                 showUsage = false;
                 try
                 {
-                    string name = clp.GetArgument("Name");
+                    string name = clp.HasArgument("Name") ? clp.GetArgument("Name") : null;
                     switch (clp.GetArgument("Printer").ToLower())
                     {
+                        case "central":
+                            // the printers that the central configuration file names
+                            if (!CentralPrinters.Sync())
+                                Environment.ExitCode = 1;
+                            break;
+
                         case "add":
                             // several printers can be given separated by commas
                             if (!Actions.AddPrinters(Actions.SplitPrinterNames(name)))
@@ -74,6 +80,35 @@ namespace clawSoft.clawPDF.SetupHelper
 
                         case "remove":
                             if (!Actions.RemovePrinter(name))
+                                Environment.ExitCode = 1;
+                            break;
+
+                        default:
+                            showUsage = true;
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(ex);
+                    Environment.ExitCode = 1;
+                }
+            }
+
+            if (clp.HasArgument("CentralPrinterTask"))
+            {
+                showUsage = false;
+                try
+                {
+                    switch (clp.GetArgument("CentralPrinterTask").ToLower())
+                    {
+                        case "add":
+                            if (!CentralPrinters.AddTask())
+                                Environment.ExitCode = 1;
+                            break;
+
+                        case "remove":
+                            if (!CentralPrinters.RemoveTask())
                                 Environment.ExitCode = 1;
                             break;
 
@@ -152,7 +187,7 @@ namespace clawSoft.clawPDF.SetupHelper
             Console.WriteLine("SetupHelper " + Assembly.GetExecutingAssembly().GetName().Version);
             Console.WriteLine();
             Console.WriteLine("usage:");
-            Console.WriteLine("SetupHelper.exe [/Driver=Add|Remove [/AllPrinters]] [/Printer=Add|Remove /Name=Printer[,Printer2,...]] [/FileExtensions=Add|Remove] [/ComInterface=Register|Unregister]");
+            Console.WriteLine("SetupHelper.exe [/Driver=Add|Remove [/AllPrinters]] [/Printer=Add|Remove /Name=Printer[,Printer2,...]] [/Printer=Central] [/CentralPrinterTask=Add|Remove] [/FileExtensions=Add|Remove] [/ComInterface=Register|Unregister]");
         }
 
         /// <summary>

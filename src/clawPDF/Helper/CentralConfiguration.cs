@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using clawSoft.clawPDF.Core.Settings;
+using clawSoft.clawPDF.Utilities;
 using Microsoft.Win32;
 using NLog;
 
@@ -19,33 +20,14 @@ namespace clawSoft.clawPDF.Helper
     /// </summary>
     internal static class CentralConfiguration
     {
-        public const string ValueName = "CentralConfigFile";
-        private static readonly string[] RegistryKeys = { @"SOFTWARE\Policies\clawSoft\clawPDF", @"SOFTWARE\clawSoft\clawPDF" };
+        public const string ValueName = CentralConfigFile.ValueName;
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
         /// <summary>Path of the central configuration file, or "" if none is configured</summary>
         public static string GetConfigFile()
         {
-            foreach (var keyName in RegistryKeys)
-            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-            {
-                try
-                {
-                    using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
-                    using (var key = hklm.OpenSubKey(keyName))
-                    {
-                        var value = key?.GetValue(ValueName) as string;
-                        if (!string.IsNullOrWhiteSpace(value))
-                            return Environment.ExpandEnvironmentVariables(value.Trim());
-                    }
-                }
-                catch (Exception)
-                {
-                    // registry view not available
-                }
-            }
-
-            return "";
+            // shared with the setup helper, which creates the printers of the file
+            return CentralConfigFile.GetPath();
         }
 
         /// <summary>Merges the central profiles and printer mappings into the given settings</summary>

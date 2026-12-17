@@ -65,6 +65,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="AssemblyHelper.cs" />
+    <Compile Include="CentralConfigFile.cs" />
     <Compile Include="CommandLineParser.cs" />
     <Compile Include="Communication\GlobalMutex.cs" />
     <Compile Include="Communication\PipeClient.cs" />
