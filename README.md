@@ -111,6 +111,14 @@ zwischenzeitlich fehlerhaft war.
 * Schlägt das klassische Outlook fehl, versucht clawPDF automatisch die Entwurfsdatei.
 * Ohne Outlook wird das Standard-Mailprogramm per MAPI verwendet; dabei werden CC und BCC
   übernommen, der Absender nicht.
+* **Outlook-Signatur fehlt (klassisches Outlook):** Outlooks Schutz gegen Programmzugriffe
+  (Trust Center → „Programmgesteuerter Zugriff“) kann fremden Programmen das Lesen des
+  Mailtextes verbieten. Das passiert z. B., wenn Outlook keinen aktuellen Virenschutz erkennt.
+  clawPDF füllt die Mail dann trotzdem, aber ohne die automatische Outlook-Signatur. Im Log
+  steht „Outlook does not allow reading the e-mail body“. Abhilfe: den Virenschutz-Status in
+  Outlook prüfen, oder den programmgesteuerten Zugriff per Gruppenrichtlinie für
+  Adressinformationen erlauben. Den genauen Richtliniennamen bitte in den Office-ADMX
+  nachsehen.
 * Bei Problemen steht die genaue Ursache im Log:
   `Get-Content "$env:LOCALAPPDATA\clawPDF\clawPDF.log" -Tail 40`
 

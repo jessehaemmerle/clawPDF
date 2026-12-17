@@ -1,28 +1,18 @@
-**Neu: automatische Papierwahl nach Regeln.**
+**Korrektur: E-Mail an Outlook (klassisch) bricht mit „Vorgang abgebrochen“ (0x80004004) ab.**
 
-Statt eines festen Papiers kann im Profil (Aktion „Hintergrund“) oder im Druckfenster
-**„Automatisch (nach Regeln)“** gewählt werden. clawPDF wählt das Papier dann anhand der Datei
-`Regeln.txt` im Vorlagenordner auf dem Share. Die Regeln werden zentral gepflegt und gelten
-sofort für alle Benutzer.
+Outlooks Schutz gegen Programmzugriffe (Trust Center → „Programmgesteuerter Zugriff“) kann
+fremden Programmen das *Lesen* des Mailtextes verbieten. clawPDF brauchte das, um den Text
+vor die Outlook-Signatur zu setzen. Blockierte Outlook das, öffnete sich das Mailfenster
+ohne Text und **ohne PDF-Anhang**; seit 0.9.6 kam zusätzlich ein zweites Fenster mit einem
+Entwurf.
 
-```text
-Gutschrift   = Titel: ^GS
-Rechnung     = \bRechnung\b
-Lieferschein = Text: Lieferschein
-Briefpapier  = .*
-```
+- Empfänger, CC/BCC, Betreff, Absender und **Anhang werden gesetzt, bevor das Fenster
+  erscheint**.
+- Blockiert Outlook das Lesen, wird der Text trotzdem eingefügt, dann ohne die automatische
+  Outlook-Signatur. Der Grund steht im Log.
+- Sobald das Mailfenster offen ist, gilt der Vorgang als erfolgreich. Es öffnet sich kein
+  zweites Fenster mehr.
 
-- Je Zeile `Papiername = Suchmuster` (regulärer Ausdruck, Groß-/Kleinschreibung egal).
-  Die erste passende Regel gewinnt.
-- Geprüft werden Dokumenttitel und der Text der ersten 3 Seiten. `Titel:` bzw. `Text:`
-  schränkt die Prüfung auf eines von beiden ein.
-- Passt keine Regel oder fehlt eine Vorlage, wird ohne Papier erzeugt, und der Grund steht
-  im Log.
-- `Regeln.txt` darf als UTF-8 oder ANSI gespeichert sein.
-
-Vorlage: [docs/Regeln-Beispiel.txt](https://github.com/jessehaemmerle/clawPDF/blob/main/docs/Regeln-Beispiel.txt) ·
-Anleitung: [README → Briefpapier und andere Papiervorlagen](https://github.com/jessehaemmerle/clawPDF#briefpapier-und-andere-papiervorlagen)
-
-**Installation:** `clawPDF_0.9.8_setup.msi` ausführen (Administratorrechte, .NET Framework
+**Installation:** `clawPDF_0.9.9_setup.msi` ausführen (Administratorrechte, .NET Framework
 4.6.2 oder neuer). Ältere Versionen werden automatisch ersetzt, die Einstellungen bleiben
 erhalten. Die Prüfsumme steht in `SHA256SUMS.txt`.

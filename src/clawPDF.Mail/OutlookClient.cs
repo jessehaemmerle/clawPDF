@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using NLog;
@@ -64,29 +65,58 @@ namespace clawSoft.clawPDF.Mail
 
             var mail = outlook.CreateItem(0);
 
+            // Everything that Outlook allows to be written is set BEFORE the mail is displayed, so the
+            // window is complete even if a later step is blocked.
             mail.To = string.Join(";", email.To);
             mail.CC = string.Join(";", email.Cc);
             mail.BCC = string.Join(";", email.Bcc);
             mail.Subject = email.Subject;
 
+            foreach (var attachment in email.Attachments) mail.Attachments.Add(attachment.Filename);
+
             // The sender has to be set before the mail is displayed, so that Outlook inserts the
             // signature of that account
             if (!string.IsNullOrWhiteSpace(email.From))
                 SetSender(outlook, mail, email.From.Trim());
-            //mail.BodyFormat = 2; // 1 = Text, 2 = HTML
+
+            // Outlook inserts the signature when the mail is displayed, so the body is added afterwards
             mail.Display();
 
-            // We need to set the body after the mail is displayed to not overwrite the signature
-            if (mail.BodyFormat == OlBodyFormatHtml)
-                AddHtmlBody(mail, email.Body);
-            else
-                AddTextBody(mail, email.Body);
-
-            foreach (var attachment in email.Attachments) mail.Attachments.Add(attachment.Filename);
+            // From here on the e-mail window is open: problems with the body must not make the action
+            // fail, otherwise a second e-mail window would be opened by the fallback.
+            try
+            {
+                if (mail.BodyFormat == OlBodyFormatHtml)
+                    AddHtmlBody(mail, email.Body);
+                else
+                    AddTextBody(mail, email.Body);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(ex, "Could not add the text to the e-mail");
+            }
 
             _logger.Info("Done starting Outlook");
 
             return true;
+        }
+
+        /// <summary>
+        ///     Outlook's object model guard (Trust Center, "Programmatic Access") can block READING the body
+        ///     of an item (COMException, e.g. 0x80004004 E_ABORT), while writing it is still allowed.
+        /// </summary>
+        private string TryReadProperty(Func<string> read, string name)
+        {
+            try
+            {
+                return read();
+            }
+            catch (COMException ex)
+            {
+                _logger.Error("Outlook does not allow reading " + name + " (0x" + ex.ErrorCode.ToString("X8") +
+                             "), the text is inserted without the Outlook signature. Allow programmatic access in Outlook's Trust Center to keep the signature.");
+                return null;
+            }
         }
 
         /// <summary>
@@ -121,9 +151,18 @@ namespace clawSoft.clawPDF.Mail
         {
             if (!EmlClient.LooksLikeHtml(body)) body = EmlClient.TextToHtml(body);
 
-            string html = mail.HtmlBody;
+            // the current body contains the signature that Outlook inserted
+            string html = TryReadProperty(() => (string)mail.HTMLBody, "the e-mail body");
 
-            var bodyMatch = Regex.Match(html, "<body .*?>");
+            if (html == null)
+            {
+                mail.HTMLBody = body.IndexOf("<html", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? body
+                    : "<html><body>" + body + "</body></html>";
+                return;
+            }
+
+            var bodyMatch = Regex.Match(html, "<body.*?>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
             if (bodyMatch.Success)
             {
@@ -135,12 +174,13 @@ namespace clawSoft.clawPDF.Mail
                 html = "<html><body>" + body + "</body></html>";
             }
 
-            mail.HtmlBody = html;
+            mail.HTMLBody = html;
         }
 
         private void AddTextBody(dynamic mail, string body)
         {
-            mail.Body = body + mail.Body;
+            string current = TryReadProperty(() => (string)mail.Body, "the e-mail body");
+            mail.Body = body + (current ?? "");
         }
     }
 }
