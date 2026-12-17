@@ -146,6 +146,11 @@ zwischenzeitlich fehlerhaft war.
 
 Ab dann genügt es, in Word, ERP oder Warenwirtschaft auf **„clawPDF Outlook“** zu drucken.
 
+**Automatische Erkennung der Empfänger:** clawPDF übernimmt alle Mailadressen aus dem Text
+des Dokuments. Adressen aus den Papiervorlagen (Briefkopf, Fußzeile) und die eigene
+Absenderadresse werden dabei ignoriert. Findet die Erkennung keine Adresse, werden die im
+Profil eingetragenen Empfänger verwendet.
+
 **Werte aus dem Dokument:** Jede Zeile hat die Form `Name=regulärer Ausdruck`. clawPDF sucht
 den Ausdruck im Text des erzeugten PDFs. Der Wert steht dann als Platzhalter `<Doc.Name>` in
 Empfängern, CC/BCC, Absender, Betreff, Text und Anhangsname zur Verfügung. Verwendet wird

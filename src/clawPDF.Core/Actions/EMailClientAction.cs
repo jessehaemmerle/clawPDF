@@ -2,6 +2,7 @@
 using System.Text.RegularExpressions;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using clawSoft.clawPDF.Core.Jobs;
+using clawSoft.clawPDF.Core.Settings;
 using clawSoft.clawPDF.Mail;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
@@ -50,29 +51,20 @@ namespace clawSoft.clawPDF.Core.Actions
 
                 if (job.Profile.EmailClient.AddSignature) message.Body += _signatureText;
 
-                if (!job.Profile.EmailClient.Autodetect)
-                {
+                message.From = job.TokenReplacer.ReplaceTokens(settings.From ?? "").Trim();
+
+                if (job.Profile.EmailClient.Autodetect)
+                    AddDetectedRecipients(job, message);
+
+                // nothing detected (or detection switched off): use the recipients of the profile
+                if (message.To.Count == 0)
                     AddRecipients(message.To, job.TokenReplacer.ReplaceTokens(job.Profile.EmailClient.Recipients ?? ""));
-                }
-                else
-                {
-                    foreach (var file in job.OutputFiles)
-                    {
-                        if (file.Contains(".pdf"))
-                        {
-                            List<string> emails = ExtractEmailsFromPdf(file);
-                            List<string> distinctemails = emails.Distinct().ToList();
-                            foreach (string email in distinctemails)
-                            {
-                                message.To.Add(email.Trim());
-                            }
-                        }
-                    }
-                }
 
                 AddRecipients(message.Cc, job.TokenReplacer.ReplaceTokens(settings.Cc ?? ""));
                 AddRecipients(message.Bcc, job.TokenReplacer.ReplaceTokens(settings.Bcc ?? ""));
-                message.From = job.TokenReplacer.ReplaceTokens(settings.From ?? "").Trim();
+
+                _logger.Info("Recipients: To=[" + string.Join("; ", message.To) + "] Cc=[" + string.Join("; ", message.Cc) +
+                             "] Bcc=[" + string.Join("; ", message.Bcc) + "] From=[" + message.From + "]");
 
                 foreach (var file in PrepareAttachments(job, settings.AttachmentFilename))
                     message.Attachments.Add(new Attachment(file));
@@ -104,6 +96,61 @@ namespace clawSoft.clawPDF.Core.Actions
                 _logger.Error("Exception in e-mail client Action \r\n" + ex.Message);
                 return new ActionResult(ActionId, 999);
             }
+        }
+
+        /// <summary>
+        ///     Adds the e-mail addresses found in the converted PDF. Addresses that belong to the stationery
+        ///     (letterhead, footer of the paper templates) and the sender address are ignored, otherwise the
+        ///     company's own address would become a recipient once a paper is used.
+        /// </summary>
+        private void AddDetectedRecipients(IJob job, Email message)
+        {
+            var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(message.From))
+                ignored.Add(message.From.Trim());
+
+            foreach (var paperFile in GetStationeryFiles(job))
+            {
+                try
+                {
+                    foreach (var email in ExtractEmailsFromPdf(paperFile))
+                        ignored.Add(email.Trim());
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Could not read the e-mail addresses of the paper " + paperFile);
+                }
+            }
+
+            var detected = new List<string>();
+            foreach (var file in job.OutputFiles.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
+                detected.AddRange(ExtractEmailsFromPdf(file).Select(e => e.Trim()));
+            detected = detected.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            var used = detected.Where(e => !ignored.Contains(e)).ToList();
+            foreach (var email in used)
+                message.To.Add(email);
+
+            _logger.Info("Detected e-mail addresses: [" + string.Join("; ", detected) + "], ignored (paper/sender): [" +
+                         string.Join("; ", detected.Except(used, StringComparer.OrdinalIgnoreCase)) + "]");
+        }
+
+        /// <summary>The background file of the profile and all papers of the paper library</summary>
+        private static IEnumerable<string> GetStationeryFiles(IJob job)
+        {
+            var files = new List<string>();
+            var background = job.Profile.BackgroundPage;
+            if (background.Enabled && !string.IsNullOrEmpty(background.File) && File.Exists(background.File))
+                files.Add(background.File);
+
+            foreach (var name in StationeryLibrary.GetNames())
+            {
+                var file = StationeryLibrary.GetFile(name);
+                if (file != null && File.Exists(file) && !files.Contains(file, StringComparer.OrdinalIgnoreCase))
+                    files.Add(file);
+            }
+
+            return files;
         }
 
         private const string DocumentTokenPrefix = "Doc.";
