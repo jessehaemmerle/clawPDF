@@ -266,6 +266,11 @@ jobs:
           Write-Host "::notice title=Upgrade test::$env:PREVIOUS_MSI -> $version in $seconds s with $running clawPDF instance(s) running, printer 'clawPDF' present: $printer, further printer present: $further, spooler stops by the new setup: $restarts, installed: $($products -join ', ')"
           if (-not $printer) { exit 1 }
           if ($env:PREVIOUS_MSI -and -not $further) { exit 1 }
+          # the port monitor in use must be the one of this build
+          $arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' })
+          $shipped = (Get-FileHash "$dir\clawmon\$arch\clawmon.dll").Hash
+          $active = (Get-FileHash "$env:WINDIR\System32\clawmon.dll").Hash
+          if ($shipped -ne $active) { Write-Host "::error title=Upgrade test::the port monitor was not replaced by the update"; exit 1 }
           # the old version must be gone, also when only the fourth part of the version changed
           if ($products.Count -ne 1) { Write-Host "::error title=Upgrade test::expected one installed clawPDF, found $($products.Count)"; exit 1 }
           Get-Process clawPDF -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -299,24 +304,6 @@ jobs:
       - name: Measure print jobs - new build
         run: .github\scripts\Measure-PrintJobs.ps1 -Label new
 
-      # What would precompiled code (NGEN) add? Measured to decide whether the installer should do it.
-      - name: Measure print jobs - new build with native images
-        continue-on-error: true
-        run: |
-          $dir = "${env:ProgramFiles(x86)}\clawPDF"
-          $ngen = "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\ngen.exe"
-          $watch = [Diagnostics.Stopwatch]::StartNew()
-          & $ngen install "$dir\clawPDF.exe" /nologo /silent | Out-Null
-          & $ngen install "$dir\clawPDF.Bridge.exe" /nologo /silent | Out-Null
-          Write-Host "::notice title=Native images::ngen install took $([int]$watch.Elapsed.TotalSeconds) s"
-          try {
-            .github\scripts\Measure-PrintJobs.ps1 -Label native -Scenarios plain, mail
-          }
-          finally {
-            & $ngen uninstall "$dir\clawPDF.exe" /nologo /silent | Out-Null
-            & $ngen uninstall "$dir\clawPDF.Bridge.exe" /nologo /silent | Out-Null
-          }
-
       - name: Compare the measurements
         run: |
           $file = "$env:RUNNER_TEMP\clawbench\results.jsonl"
@@ -333,9 +320,14 @@ jobs:
             $old = $all | Where-Object { $_.label -eq 'previous' -and $_.scenario -eq $scenario }
             $new = $all | Where-Object { $_.label -eq 'new' -and $_.scenario -eq $scenario }
             if (-not $old -or -not $new) { continue }
-            $pdf = [int](100 - 100 * $new.pdfMedian / $old.pdfMedian)
-            $exit = [int](100 - 100 * $new.exitMedian / $old.exitMedian)
-            Write-Host "::notice title=Comparison / $scenario::PDF after $($old.pdfMedian) -> $($new.pdfMedian) ms ($pdf % less) | finished after $($old.exitMedian) -> $($new.exitMedian) ms ($exit % less)"
+            if ($scenario -eq 'unreachable') {
+              # the first job pays for the server that does not answer, so the single jobs are shown
+              Write-Host "::notice title=Comparison / $scenario::PDF after (ms, job by job) $($old.pdfTimes) -> $($new.pdfTimes)"
+            } else {
+              $pdf = [int](100 - 100 * $new.pdfMedian / $old.pdfMedian)
+              $exit = [int](100 - 100 * $new.exitMedian / $old.exitMedian)
+              Write-Host "::notice title=Comparison / $scenario::PDF after $($old.pdfMedian) -> $($new.pdfMedian) ms ($pdf % less) | finished after $($old.exitMedian) -> $($new.exitMedian) ms ($exit % less)"
+            }
             # same input, same settings: the result must have the same size (dates and ids differ by a few bytes)
             if ([Math]::Abs($new.pdfBytes - $old.pdfBytes) -gt 0.02 * $old.pdfBytes) {
               Write-Host "::error title=Comparison / $scenario::PDF size changed: $($old.pdfBytes) -> $($new.pdfBytes) bytes"

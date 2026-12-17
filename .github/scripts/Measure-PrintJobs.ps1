@@ -163,10 +163,11 @@ function Invoke-Scenario([string] $name, [string] $targetFolder, [string] $text,
         exitMin    = [int](($jobs | Measure-Object Exit -Minimum).Minimum)
         exitMax    = [int](($jobs | Measure-Object Exit -Maximum).Maximum)
         pdfBytes   = $newest.Length
+        pdfTimes   = (($jobs | ForEach-Object Pdf) -join ', ')
     }
     ($result | ConvertTo-Json -Compress) | Add-Content $results
-    Write-Host ("::notice title=Benchmark {0} / {1}::pdf {2} ms (min {3}, max {4}) | finished {5} ms (min {6}, max {7}) | {8} jobs | PDF {9} bytes" -f `
-        $Label, $name, $result.pdfMedian, $result.pdfMin, $result.pdfMax, $result.exitMedian, $result.exitMin, $result.exitMax, $count, $result.pdfBytes)
+    Write-Host ("::notice title=Benchmark {0} / {1}::pdf {2} ms (min {3}, max {4}) | finished {5} ms (min {6}, max {7}) | {8} jobs: {10} | PDF {9} bytes" -f `
+        $Label, $name, $result.pdfMedian, $result.pdfMin, $result.pdfMax, $result.exitMedian, $result.exitMin, $result.exitMax, $count, $result.pdfBytes, $result.pdfTimes)
     return $newest
 }
 
@@ -239,7 +240,7 @@ try {
         Set-Profile "$work\unreachable" $false $false
         # 192.0.2.0/24 is reserved for documentation: no host answers there
         Set-Value $policyKey 'CentralConfigFile' '\\192.0.2.55\clawpdf\zentral.ini'
-        Invoke-Scenario 'unreachable' "$work\unreachable" $documentText 2 300 | Out-Null
+        Invoke-Scenario 'unreachable' "$work\unreachable" $documentText 4 300 | Out-Null
     }
 }
 finally {

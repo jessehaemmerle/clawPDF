@@ -1,31 +1,62 @@
-**Korrektur: Zusätzliche Drucker verschwinden (nach Update oder INI-Import).**
+**Schneller und robuster: Druckaufträge, Netzwerkfreigaben, Installation.**
 
-clawPDF speichert zu jedem Drucker Profil und Papier, legt die Windows-Drucker selbst aber
-nicht aus einer Einstellungsdatei an. Bei jedem Start werden Einstellungen zu Druckern, die
-auf dem Computer nicht installiert sind, verworfen. Dadurch gingen Drucker verloren:
+clawPDF startet für jeden Druckauftrag neu. Alles, was beim Start und beim Beenden passiert,
+zählt deshalb bei jedem Dokument. Gemessen wurde auf demselben Windows-Rechner gegen 0.9.16,
+jeweils 10 Aufträge (Zeit vom fertigen Ausdruck bis zum PDF bzw. bis clawPDF fertig ist):
 
-- **Update mit zusätzlichen Druckern:** Das Setup entfernt vor jeder Installation den Treiber
-  und legt ihn neu an. Gab es neben „clawPDF“ weitere clawPDF-Drucker, brach das Neuanlegen
-  ab und der Drucker „clawPDF“ fehlte danach. Das Setup verwendet jetzt den noch vorhandenen
-  Anschlussmonitor, Anschluss und Treiber weiter und legt „clawPDF“ zuverlässig wieder an.
-  Die weiteren Drucker bleiben bei Updates erhalten; beim Deinstallieren werden alle
-  clawPDF-Drucker entfernt.
-- **INI-Datei laden (Einstellungen → Debug):** Drucker aus der Datei, die auf dem Computer
-  fehlen, werden angezeigt und können direkt angelegt werden (eine Administrator-Abfrage für
-  alle). In der Druckerliste sind nicht installierte Drucker mit „(nicht installiert)“
-  markiert.
-- **Drucker hinzufügen:** Wird die Administrator-Abfrage abgebrochen oder abgelehnt, erscheint
-  der Drucker nicht mehr in der Liste (er war bisher nur bis zum nächsten Start sichtbar). Ist
-  der Drucker aus einer geladenen Datei schon eingetragen, bleiben seine Einstellungen.
-- Druckernamen werden ohne Rücksicht auf Groß-/Kleinschreibung zugeordnet; INI-Dateien im
-  Windows-Zeichensatz (ANSI) werden erkannt, damit Umlaute in Drucker- und Profilnamen
-  erhalten bleiben. Verworfene Druckereinstellungen stehen mit Grund im Log.
+| Auftrag | 0.9.16 | 0.9.16.1 |
+|---|---|---|
+| ohne Papier | 0,65 s / 0,77 s | 0,59 s / 0,67 s |
+| mit Papier und zentraler INI | 1,05 s / 1,15 s | 0,97 s / 1,03 s |
+| mit Mail-Empfängererkennung | 1,05 s / 1,37 s | 0,84 s / 1,09 s |
+| zentrale INI auf nicht erreichbarem Server | 22,8 s | 5,5 s |
 
-**Neu für Intune/GPO:** Weitere Drucker gleich bei der Installation anlegen:
-`msiexec /i clawPDF_0.9.16_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn`
-oder nachträglich (als Administrator/SYSTEM):
-`"C:\Program Files (x86)\clawPDF\SetupHelper.exe" /Printer=Add /Name="clawPDF Rechnung,clawPDF Briefpapier"`
+Die PDFs und die erkannten Mail-Empfänger sind dabei identisch mit 0.9.16.
 
-**Installation:** `clawPDF_0.9.16_setup.msi` ausführen (Administratorrechte, .NET Framework
-4.6.2 oder neuer). Ältere Versionen werden automatisch ersetzt, die Einstellungen bleiben
-erhalten. Die Prüfsumme steht in `SHA256SUMS.txt`.
+**Druckaufträge**
+
+- Schnellerer Programmstart: .NET merkt sich, welchen Code ein Start braucht, und übersetzt ihn
+  beim nächsten Start parallel vor. Sprachdateien und zentrale INI werden pro Start nur noch
+  einmal gelesen.
+- Mail: Die Adressen auf den Papiervorlagen (die bei der Empfängererkennung ignoriert werden)
+  merkt sich clawPDF je Papierdatei, statt bei jeder Mail alle Papier-PDFs neu zu lesen.
+- Beenden: Die Einstellungen werden nur noch in die Registry geschrieben, wenn sich etwas
+  geändert hat. Bisher wurde nach jedem Auftrag der ganze Schlüssel gelöscht und neu geschrieben.
+- Papier und zentrale INI werden in einem Zug von der Freigabe gelesen statt in vielen kleinen
+  Zugriffen. Eine Papierdatei ist dadurch auch nicht mehr während der Verarbeitung gesperrt.
+
+**Netzwerkfreigaben, die nicht antworten** (Laptop unterwegs, VPN getrennt)
+
+- clawPDF wartet höchstens 5 Sekunden auf die zentrale INI und den Papierordner. Danach gilt die
+  Freigabe eine Minute lang als nicht erreichbar, auch für die folgenden Druckaufträge. Bisher
+  hing ein Auftrag so lange, bis Windows aufgab (über 20 Sekunden).
+- Es gilt weiter der zuletzt übernommene Stand der zentralen Profile. Das gilt jetzt auch, wenn
+  die Datei zwar da ist, aber gerade nicht gelesen werden kann.
+
+**Installation und Update**
+
+- **Wichtige Korrektur:** Ein Update konnte mit Fehler 1603 abbrechen, wenn es weitere
+  clawPDF-Drucker gab und seit dem letzten Neustart der Druckwarteschlange gedruckt wurde. Die
+  Ursache war der Druckmonitor: Er blockierte das Beenden der Druckwarteschlange für etwa eine
+  Minute. Das Setup wartete nicht lange genug und arbeitete weiter, während die
+  Druckwarteschlange nicht verfügbar war. Beides ist behoben.
+- Die Druckwarteschlange wird nur noch angehalten, wenn der Druckmonitor wirklich ersetzt
+  werden muss. Eine Neuinstallation braucht dafür keinen Neustart der Druckwarteschlange mehr.
+  Gemessen: Neuinstallation 21 s → 9 s, Treiber neu einrichten bei mehreren Druckern
+  126 s → unter 1 s.
+- Das Update von 0.9.16 selbst dauert noch etwa zwei Minuten, weil dabei das alte Setup den
+  alten Druckmonitor entfernt. Spätere Updates sind schnell.
+- Was das Setup an Druckern und Treiber tut, steht jetzt in
+  `C:\Program Files (x86)\clawPDF\SetupHelper.log`.
+
+**Protokoll**
+
+- Korrektur: Meldungen aus der Startphase (z. B. „Drucker ist nicht installiert“, zentrale
+  Konfiguration) wurden bei den Stufen Warn/Info/Debug nie geschrieben, weil die geänderte
+  Protokollstufe bei bereits angelegten Protokollgebern nicht ankam. Der Hinweis in den
+  Versionshinweisen zu 0.9.16, im Protokoll nach verworfenen Druckern zu suchen, funktioniert
+  erst ab dieser Version.
+
+**Installation:** `clawPDF_0.9.16.1_setup.msi` ausführen (Administratorrechte, .NET Framework
+4.6.2 oder neuer). Ältere Versionen werden automatisch ersetzt, die Einstellungen und weitere
+Drucker bleiben erhalten. Die Prüfsumme steht in `SHA256SUMS.txt`.

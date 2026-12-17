@@ -20,8 +20,10 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
         private const string ProcessName = "spoolsv";
 
         private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(30);
+        // how long the process may take to end by itself, and how long to wait for it after that
         private static readonly TimeSpan ProcessExitTimeout = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(90);
+        private static readonly TimeSpan ProcessEndTimeout = TimeSpan.FromSeconds(90);
+        private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(180);
 
         public static void stop()
         {
@@ -122,7 +124,7 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
                                 else if (watch.Elapsed - stuckSince.Value > ProcessExitTimeout)
                                 {
                                     Console.WriteLine("Spooler: hangs while stopping.");
-                                    EndProcess(GetProcessId(service), TimeSpan.Zero);
+                                    EndProcess(GetProcessId(service), TimeSpan.Zero, ProcessEndTimeout);
                                     stuckSince = null;
                                 }
 
@@ -159,54 +161,85 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
 
         private static void EndProcess(int processId)
         {
-            EndProcess(processId, ProcessExitTimeout);
+            EndProcess(processId, ProcessExitTimeout, ProcessEndTimeout);
         }
 
-        /// <summary>Waits for the spooler process to end and terminates it if it does not</summary>
-        private static void EndProcess(int processId, TimeSpan grace)
+        /// <summary>
+        ///     Waits until the spooler process is gone. If it does not end by itself, it is terminated.
+        ///     The process is watched by its id: a process that is ending can't be opened any more, not
+        ///     even to wait for it.
+        /// </summary>
+        private static void EndProcess(int processId, TimeSpan grace, TimeSpan limit)
         {
-            if (processId == 0)
+            if (processId == 0 || !IsSpoolerProcess(processId))
                 return;
 
-            Process process;
+            var watch = Stopwatch.StartNew();
+            if (WaitUntilGone(processId, grace))
+                return;
+
+            Console.WriteLine("Spooler: the process " + processId + " does not end, terminating it.");
             try
             {
-                process = Process.GetProcessById(processId);
+                // needed to end a system process when not running as LocalSystem
+                Process.EnterDebugMode();
+            }
+            catch (Exception)
+            {
+            }
+
+            try
+            {
+                using (var process = Process.GetProcessById(processId))
+                {
+                    process.Kill();
+                }
+            }
+            catch (Exception ex)
+            {
+                // e.g. the process is already ending; Windows removes it after a while
+                Console.WriteLine("Spooler: could not terminate the process: " + ex.Message);
+            }
+
+            if (WaitUntilGone(processId, limit))
+                Console.WriteLine("Spooler: the process ended after " + watch.ElapsedMilliseconds + " ms.");
+            else
+                Console.WriteLine("Spooler: the process " + processId + " still exists after " +
+                                  watch.ElapsedMilliseconds + " ms.");
+        }
+
+        private static bool WaitUntilGone(int processId, TimeSpan timeout)
+        {
+            var watch = Stopwatch.StartNew();
+            while (IsSpoolerProcess(processId))
+            {
+                if (watch.Elapsed >= timeout)
+                    return false;
+                Thread.Sleep(100);
+            }
+
+            return true;
+        }
+
+        /// <summary>true while a spooler process with this id exists (never another process that got the id)</summary>
+        private static bool IsSpoolerProcess(int processId)
+        {
+            try
+            {
+                using (var process = Process.GetProcessById(processId))
+                {
+                    return string.Equals(process.ProcessName, ProcessName, StringComparison.OrdinalIgnoreCase);
+                }
             }
             catch (ArgumentException)
             {
-                // already gone
-                return;
+                // no process with this id
+                return false;
             }
-
-            using (process)
+            catch (InvalidOperationException)
             {
-                try
-                {
-                    // never touch another process that got the id in the meantime
-                    if (!string.Equals(process.ProcessName, ProcessName, StringComparison.OrdinalIgnoreCase))
-                        return;
-
-                    if (process.WaitForExit((int)grace.TotalMilliseconds))
-                        return;
-
-                    Console.WriteLine("Spooler: the process " + processId + " does not end, terminating it.");
-                    try
-                    {
-                        // needed to end a system process when not running as LocalSystem
-                        Process.EnterDebugMode();
-                    }
-                    catch (Exception)
-                    {
-                    }
-
-                    process.Kill();
-                    process.WaitForExit(10000);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("Spooler: could not end the process " + processId + ": " + ex.Message);
-                }
+                // ended meanwhile
+                return false;
             }
         }
 
@@ -233,7 +266,7 @@ namespace clawSoft.clawPDF.SetupHelper.Helper
                         id = process.Id;
                     }
 
-                    EndProcess(id, TimeSpan.FromSeconds(2));
+                    EndProcess(id, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(15));
                 }
             }
             catch (Exception ex)

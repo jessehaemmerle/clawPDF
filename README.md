@@ -288,7 +288,7 @@ für Intune und Gruppenrichtlinien steht in
 * Zentrale Profile sind im Profilfenster gekennzeichnet. Lokale Änderungen daran werden beim
   nächsten Start überschrieben.
 * Ist die Datei nicht erreichbar (z. B. Laptop unterwegs), bleibt der zuletzt übernommene
-  Stand erhalten.
+  Stand erhalten. Auf eine Netzwerkfreigabe wartet clawPDF höchstens 5 Sekunden.
 * Wird der Registry-Wert entfernt, verschwinden die zentralen Profile wieder.
 * Nur Profile und Drucker-Zuordnungen werden übernommen, keine Programmeinstellungen wie
   Sprache oder Design.

@@ -32,7 +32,8 @@ Bei jedem Start liest clawPDF den Registry-Wert `CentralConfigFile`:
 * Die Datei wird **im Kontext des angemeldeten Benutzers** gelesen. Jeder Benutzer braucht
   deshalb Lesezugriff darauf.
 * Ist die Datei nicht erreichbar (Laptop unterwegs, Server aus), bleibt der zuletzt übernommene
-  Stand erhalten.
+  Stand erhalten. clawPDF wartet höchstens 5 Sekunden auf eine Netzwerkfreigabe und fragt sie
+  danach eine Minute lang nicht mehr, damit ein Druckauftrag nicht hängen bleibt.
 * Wird der Registry-Wert entfernt, verschwinden die zentralen Profile und Zuordnungen beim
   nächsten Start wieder.
 * **Die INI legt keine Drucker an.** Eine Zuordnung wirkt nur, wenn es den Drucker auf dem
@@ -51,7 +52,7 @@ Am besten an einem Referenz-PC, auf dem die zentrale Verwaltung (noch) **nicht**
 1. clawPDF installieren und dieselben Drucker anlegen wie später auf allen Rechnern, z. B.:
 
    ```bat
-   msiexec /i clawPDF_0.9.16_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"
+   msiexec /i clawPDF_0.9.16.1_setup.msi PRINTERS="clawPDF Rechnung,clawPDF Briefpapier"
    ```
 
 2. In clawPDF unter **Profileinstellungen** die Profile anlegen (z. B. Outlook-Mail,
@@ -103,8 +104,8 @@ So läuft das Skript unabhängig von der PowerShell-Ausführungsrichtlinie der R
 *Domänencomputer*, brauchen Lesezugriff):
 
 ```powershell
-$msi      = '\\fileserver\clawPDF$\clawPDF_0.9.16_setup.msi'
-$version  = [version]'0.9.16.0'
+$msi      = '\\fileserver\clawPDF$\clawPDF_0.9.16.1_setup.msi'
+$version  = [version]'0.9.16.1'
 $printers = 'clawPDF Rechnung,clawPDF Briefpapier'
 
 $dir = "${env:ProgramFiles(x86)}\clawPDF"
@@ -164,7 +165,7 @@ Wirksam nach `gpupdate /force`. Das Startskript läuft beim nächsten Neustart.
    verpacken:
 
    ```bat
-   IntuneWinAppUtil.exe -c C:\Pakete\clawPDF -s clawPDF_0.9.16_setup.msi -o C:\Pakete\out
+   IntuneWinAppUtil.exe -c C:\Pakete\clawPDF -s clawPDF_0.9.16.1_setup.msi -o C:\Pakete\out
    ```
 
 2. Intune Admin Center → **Apps → Windows → Hinzufügen → Windows-App (Win32)**, die
@@ -173,7 +174,7 @@ Wirksam nach `gpupdate /force`. Das Startskript läuft beim nächsten Neustart.
 
    | Feld | Wert |
    |---|---|
-   | Installationsbefehl | `msiexec /i "clawPDF_0.9.16_setup.msi" PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn /norestart` |
+   | Installationsbefehl | `msiexec /i "clawPDF_0.9.16.1_setup.msi" PRINTERS="clawPDF Rechnung,clawPDF Briefpapier" /qn /norestart` |
    | Deinstallationsbefehl | wird bei einer MSI automatisch eingetragen (`msiexec /x {Produktcode} /qn`) |
    | Installationsverhalten | System |
 
@@ -315,6 +316,8 @@ Dann clawPDF öffnen:
 * **Anwendungseinstellungen → Debug:** Protokollniveau auf **Info** stellen, clawPDF neu
   starten, „Protokolldatei anzeigen“. Dort steht z. B.
   `Central configuration \\fileserver\clawPDF$\clawPDF-zentral.ini: 3 profile(s), 2 printer mapping(s)`.
+  Diese Meldungen der Startphase erscheinen ab Version 0.9.16.1. Ältere Versionen schreiben sie
+  wegen eines Fehlers nicht ins Protokoll.
 
 ## Änderungen und Abschalten
 
@@ -326,9 +329,13 @@ Dann clawPDF öffnen:
 
 ## Fehlersuche
 
+Was die Installation an Druckern, Treiber und Druckwarteschlange getan hat, steht ab Version
+0.9.16.1 in `C:\Program Files (x86)\clawPDF\SetupHelper.log`. Die Datei hilft, wenn nach einer
+Installation oder einem Update ein Drucker fehlt.
+
 | Beobachtung | Ursache und Lösung |
 |---|---|
-| Keine zentralen Profile | Registry-Wert fehlt oder Pfad falsch (`reg query` oben). Der Benutzer hat keinen Lesezugriff. Im Protokoll (Niveau „Warn“): `The central configuration … is not reachable`. |
+| Keine zentralen Profile | Registry-Wert fehlt oder Pfad falsch (`reg query` oben). Der Benutzer hat keinen Lesezugriff. Im Protokoll (Niveau „Warn“): `The central configuration … is not reachable` oder `… does not answer`. |
 | Profile da, aber ein Drucker hat nicht sein Profil/Papier | Der Drucker ist auf dem Rechner nicht installiert. Im Protokoll (Niveau „Info“): `The printer '…' is not installed on this computer`. Drucker über `PRINTERS` bzw. `SetupHelper.exe /Printer=Add` anlegen. |
 | Änderungen am Referenz-PC sind nach Neustart weg | Dort ist die zentrale Verwaltung aktiv und hat die zentralen Profile wieder überschrieben. Siehe Schritt 1. |
 | Laptop zeigt alten Stand | Die Datei war nicht erreichbar, der letzte Stand wird verwendet. Aktualisiert sich, sobald die Datei wieder erreichbar ist. |
