@@ -1,17 +1,21 @@
-**Schneller und robuster: Druckaufträge, Netzwerkfreigaben, Installation.**
+**Schneller und robuster: Druckaufträge, Netzwerkfreigaben, Druckwarteschlange, Installation.**
 
 clawPDF startet für jeden Druckauftrag neu. Alles, was beim Start und beim Beenden passiert,
 zählt deshalb bei jedem Dokument. Gemessen wurde auf demselben Windows-Rechner gegen 0.9.16,
-jeweils 10 Aufträge (Zeit vom fertigen Ausdruck bis zum PDF bzw. bis clawPDF fertig ist):
+je 10 Aufträge. Die erste Zahl ist die Zeit vom fertigen Ausdruck bis zum PDF, die zweite die
+Zeit, bis clawPDF fertig ist:
 
 | Auftrag | 0.9.16 | 0.9.16.1 |
 |---|---|---|
-| ohne Papier | 0,65 s / 0,77 s | 0,59 s / 0,67 s |
-| mit Papier und zentraler INI | 1,05 s / 1,15 s | 0,97 s / 1,03 s |
-| mit Mail-Empfängererkennung | 1,05 s / 1,37 s | 0,84 s / 1,09 s |
-| zentrale INI auf nicht erreichbarem Server | 22,8 s | 5,5 s |
+| ohne Papier | 0,50 s / 0,59 s | 0,44 s / 0,50 s |
+| mit Papier und zentraler INI | 0,81 s / 0,90 s | 0,65 s / 0,72 s |
+| mit Mail-Empfängererkennung | 0,81 s / 1,03 s | 0,65 s / 0,84 s |
+| zentrale INI auf nicht erreichbarem Server (erster Auftrag) | 22,7 s | 5,5 s |
 
-Die PDFs und die erkannten Mail-Empfänger sind dabei identisch mit 0.9.16.
+Das sind je nach Auftrag 10 bis 20 % weniger. Die PDFs und die erkannten Mail-Empfänger sind
+identisch mit 0.9.16. Auf einem echten Netzwerk mit Papier und zentraler INI auf einer Freigabe
+ist der Unterschied eher größer, weil dort jeder eingesparte Dateizugriff mehr Zeit kostet. Das
+ist nicht gemessen.
 
 **Druckaufträge**
 
@@ -40,8 +44,8 @@ Die PDFs und die erkannten Mail-Empfänger sind dabei identisch mit 0.9.16.
   je nach zufälligem Speicherinhalt beendete das die Druckwarteschlange. Der Fehler stammt aus
   dem Original (seit 0.9.0.3) und trat bei jedem Start der Druckwarteschlange mit einer gewissen
   Wahrscheinlichkeit auf, also auch beim Windows-Start und bei der Installation. Im Test
-  stürzte sie bei 3 von 8 Ladevorgängen ab. Windows startet die Druckwarteschlange danach selbst
-  neu, bis dahin fehlen aber alle Drucker.
+  stürzte sie bei 3 von 8 Ladevorgängen ab. Windows startet die Druckwarteschlange danach in
+  der Regel selbst neu, bis dahin fehlen aber alle Drucker.
 - Der Druckmonitor blockiert das Beenden der Druckwarteschlange nicht mehr (vorher etwa eine
   Minute, sobald einmal gedruckt wurde).
 
@@ -53,9 +57,7 @@ Die PDFs und die erkannten Mail-Empfänger sind dabei identisch mit 0.9.16.
   während sie nicht verfügbar war. Es wartet jetzt, bis sie wirklich beendet bzw. wieder
   gestartet ist.
 - Die Druckwarteschlange wird nur noch angehalten, wenn der Druckmonitor wirklich ersetzt
-  werden muss. Eine Neuinstallation braucht dafür keinen Neustart der Druckwarteschlange mehr.
-  Gemessen: Neuinstallation 21 s → 9 s, Treiber neu einrichten bei mehreren Druckern
-  126 s → unter 1 s.
+  werden muss. Gemessen: Treiber neu einrichten bei mehreren Druckern 126 s → unter 1 s.
 - Das Update von 0.9.16 selbst dauert noch etwa zwei Minuten, weil dabei das alte Setup den
   alten Druckmonitor entfernt. Spätere Updates sind schnell.
 - Was das Setup an Druckern und Treiber tut, steht jetzt in

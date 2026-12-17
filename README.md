@@ -39,7 +39,8 @@ Die wichtigsten Punkte:
   * Der Benutzername aus dem Druckauftrag wird geprüft (Pfad-Traversal).
   * Spool-Dateien werden mit den Rechten des druckenden Benutzers geschrieben
     (keine Umleitung über Junctions/Symlinks mehr).
-  * Abstürze des Druckwarteschlangen-Dienstes sind behoben.
+  * Abstürze des Druckwarteschlangen-Dienstes sind behoben, darunter ein zufälliger Absturz
+    beim Laden des Druckmonitors, also bei jedem Start der Druckwarteschlange (seit 0.9.16.1).
 * **Bridge:** Der Zielbenutzer wird nicht mehr aus einer vom Benutzer veränderbaren Datei
   gelesen. Das verhindert Injection über den Dokumenttitel.
 * **Ghostscript** ist von 10.01.1 auf **10.08.1** aktualisiert (bekannte
