@@ -61,6 +61,13 @@ function Wait-Element([int] $processId, [string] $id, [int] $seconds) {
     throw "the element '$id' did not appear within $seconds seconds"
 }
 
+# WPF keeps collapsed elements in the automation tree: shown means that the element has a place in the window
+function Test-Shown($element) {
+    if (-not $element) { return $false }
+    try { return (-not $element.Current.IsOffscreen) -or (-not $element.Current.BoundingRectangle.IsEmpty) }
+    catch { return $false }
+}
+
 function Invoke-Element($element) {
     $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
@@ -140,7 +147,7 @@ try {
     $field = Open-Settings $process.Id
     $editable = $field.Current.IsEnabled
     $empty = (Get-Text $field) -eq ''
-    $hint = [bool](Find-Element $process.Id 'CentralConfigManagedText')
+    $hint = Test-Shown (Find-Element $process.Id 'CentralConfigManagedText')
     if (-not $editable -or -not $empty -or $hint) { throw "without a published path the field must be empty and editable (editable: $editable, empty: $empty, hint for a managed path: $hint)" }
 
     $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($typed)
@@ -149,7 +156,7 @@ try {
     # clawPDF asks whether the missing printer is to be created
     $message = (Wait-Element $process.Id 'MessageText' 60).Current.Name
     $yes = Find-Element $process.Id 'LeftButton'
-    if ($message -notmatch [regex]::Escape($printerName) -or -not $yes) { throw "expected the question about the printer '$printerName', got: $message" }
+    if ($message -notmatch [regex]::Escape($printerName) -or -not (Test-Shown $yes)) { throw "expected the question about the printer '$printerName', got: $message" }
     Write-Host "Question of clawPDF: $($message -replace '\s+', ' ')"
     Invoke-Element $yes
 
@@ -185,8 +192,8 @@ try {
     $locked = -not $field.Current.IsEnabled
     $browseLocked = -not (Wait-Element $process.Id 'CentralConfigBrowseButton' 10).Current.IsEnabled
     $hint = Find-Element $process.Id 'CentralConfigManagedText'
-    if ($shown -ne "$folder\zentral-policy.ini" -or -not $locked -or -not $browseLocked -or -not $hint) {
-        throw "with a published path the field must show it and be locked (shown: '$shown', locked: $locked, browse locked: $browseLocked, hint: $([bool] $hint))"
+    if ($shown -ne "$folder\zentral-policy.ini" -or -not $locked -or -not $browseLocked -or -not (Test-Shown $hint)) {
+        throw "with a published path the field must show it and be locked (shown: '$shown', locked: $locked, browse locked: $browseLocked, hint: $(Test-Shown $hint))"
     }
     Invoke-Element (Wait-Element $process.Id 'SaveButton' 10)
     Start-Sleep -Seconds 5
