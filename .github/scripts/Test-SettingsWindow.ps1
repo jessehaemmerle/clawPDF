@@ -192,6 +192,9 @@ try {
     $locked = -not $field.Current.IsEnabled
     $browseLocked = -not (Wait-Element $process.Id 'CentralConfigBrowseButton' 10).Current.IsEnabled
     $hint = Find-Element $process.Id 'CentralConfigManagedText'
+    # read while the window is open
+    $hintText = $(if ($hint) { $hint.Current.Name } else { '' })
+    if (-not $hintText) { throw 'the hint for a path set by the administrator has no text' }
     if ($shown -ne "$folder\zentral-policy.ini" -or -not $locked -or -not $browseLocked -or -not (Test-Shown $hint)) {
         throw "with a published path the field must show it and be locked (shown: '$shown', locked: $locked, browse locked: $browseLocked, hint: $(Test-Shown $hint))"
     }
@@ -202,7 +205,7 @@ try {
     Close-ClawPdf $process
 
     if ((Get-UserSetting) -ne $typed.Replace('\', '\\')) { throw "the published path changed the user's own setting to '$(Get-UserSetting)'" }
-    Write-Host "::notice title=Settings window / published path::field shows the path of the administrator and is locked, hint: '$($hint.Current.Name)' | the user's own path stays stored"
+    Write-Host "::notice title=Settings window / published path::field shows the path of the administrator and is locked, hint: '$hintText' | the user's own path stays stored"
 }
 catch {
     Write-Host "::error title=Settings window::$($_.Exception.Message)"
