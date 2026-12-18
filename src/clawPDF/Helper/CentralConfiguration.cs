@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using clawSoft.clawPDF.Core.Settings;
+using clawSoft.clawPDF.Shared.Helper;
 using clawSoft.clawPDF.Utilities;
 using Microsoft.Win32;
 using NLog;
@@ -23,17 +25,80 @@ namespace clawSoft.clawPDF.Helper
         public const string ValueName = CentralConfigFile.ValueName;
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
-        /// <summary>Path of the central configuration file, or "" if none is configured</summary>
-        public static string GetConfigFile()
+        /// <summary>
+        ///     Path that the administrator published for the whole computer (registry), or "" if there is none.
+        ///     It can't be changed in the settings and is what the setup helper uses to create the printers.
+        /// </summary>
+        public static string GetMachineConfigFile()
         {
             // shared with the setup helper, which creates the printers of the file
             return CentralConfigFile.GetPath();
         }
 
+        /// <summary>
+        ///     Path of the central configuration file in use, or "" if none is configured: the path of the
+        ///     administrator, otherwise the one the user entered in the application settings.
+        /// </summary>
+        public static string GetConfigFile(ApplicationSettings applicationSettings)
+        {
+            var machineFile = GetMachineConfigFile();
+            if (!string.IsNullOrEmpty(machineFile))
+                return machineFile;
+
+            return ExpandUserPath(applicationSettings?.CentralConfigFile);
+        }
+
+        /// <summary>A path as typed or pasted by the user: without quotes, with environment variables resolved</summary>
+        public static string ExpandUserPath(string path)
+        {
+            var trimmed = (path ?? "").Trim().Trim('"').Trim();
+            return trimmed.Length == 0 ? "" : Environment.ExpandEnvironmentVariables(trimmed);
+        }
+
         /// <summary>Merges the central profiles and printer mappings into the given settings</summary>
         public static void Apply(clawPDFSettings settings)
         {
-            Apply(settings, GetConfigFile());
+            Apply(settings, GetConfigFile(settings.ApplicationSettings));
+        }
+
+        /// <summary>true if the file can be read; a network location that does not answer counts as "no"</summary>
+        public static bool IsReachable(string file)
+        {
+            try
+            {
+                bool exists;
+                return NetworkPathGuard.TryRun(file, () => File.Exists(file), out exists) && exists;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        ///     The printers that the central file assigns profiles to and that are not installed on this computer.
+        ///     Empty if the file can't be read.
+        /// </summary>
+        public static IList<string> GetMissingPrinters(string file)
+        {
+            try
+            {
+                byte[] content;
+                if (string.IsNullOrEmpty(file) || !NetworkPathGuard.TryRun(file, () => File.ReadAllBytes(file), out content))
+                    return new List<string>();
+
+                var installed = new PrinterHelper().GetclawPDFPrinters();
+                return CentralConfigFile.ReadPrinterNames(content)
+                    .Where(PrinterHelper.IsAllowedPrinterName)
+                    .Where(name => !installed.Any(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase)))
+                    .Take(CentralConfigFile.MaxPrinters)
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex, "Could not read the printers of the central configuration " + file);
+                return new List<string>();
+            }
         }
 
         internal static void Apply(clawPDFSettings settings, string file)
@@ -146,7 +211,8 @@ namespace clawSoft.clawPDF.Helper
             return central;
         }
 
-        private static void RemoveCentralEntries(clawPDFSettings settings)
+        /// <summary>Removes the profiles and printer settings that came from a central configuration file</summary>
+        internal static void RemoveCentralEntries(clawPDFSettings settings)
         {
             foreach (var profile in settings.ConversionProfiles.Where(p => p.IsCentral).ToList())
                 settings.ConversionProfiles.Remove(profile);

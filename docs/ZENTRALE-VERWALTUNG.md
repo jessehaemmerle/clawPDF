@@ -8,7 +8,7 @@ ohne dass Benutzer etwas tun müssen.
 |---|---|
 | Programm | MSI, verteilt per Intune oder Gruppenrichtlinie |
 | Drucker, z. B. „clawPDF Rechnung“ | automatisch aus der zentralen INI (ab 0.9.17), sonst MSI-Eigenschaft `PRINTERS` oder `SetupHelper.exe /Printer=Add` |
-| Profile und Zuordnung Drucker → Profil/Papier | zentrale INI-Datei, Pfad in der Registry (`CentralConfigFile`) |
+| Profile und Zuordnung Drucker → Profil/Papier | zentrale INI-Datei, Pfad in der Registry (`CentralConfigFile`) oder, ab 0.9.18, in den Anwendungseinstellungen |
 | Papiervorlagen (Briefpapier usw.) | Ordner, Pfad in der Registry (`StationeryFolder`) |
 
 ## So funktioniert es
@@ -36,6 +36,8 @@ Bei jedem Start liest clawPDF den Registry-Wert `CentralConfigFile`:
   danach eine Minute lang nicht mehr, damit ein Druckauftrag nicht hängen bleibt.
 * Wird der Registry-Wert entfernt, verschwinden die zentralen Profile und Zuordnungen beim
   nächsten Start wieder.
+* Gibt es keinen Registry-Wert, gilt der Pfad aus den Anwendungseinstellungen des Benutzers
+  (ab 0.9.18, siehe [Pfad in den Einstellungen](#pfad-in-den-einstellungen)).
 * **Die Drucker der INI werden automatisch angelegt** (ab 0.9.17, siehe nächster Abschnitt).
   Eine Zuordnung wirkt erst, wenn es den Drucker auf dem Rechner gibt.
 * Programmeinstellungen wie Sprache oder Design werden nicht übernommen.
@@ -44,6 +46,54 @@ Bei jedem Start liest clawPDF den Registry-Wert `CentralConfigFile`:
 > einschließlich Aktionen wie „Skript ausführen“. Schreibrechte auf die Datei bekommt deshalb
 > nur die IT. Die Datei ist für alle Benutzer lesbar: **keine Passwörter** (SMTP, FTP) in
 > zentralen Profilen speichern.
+
+## Pfad in den Einstellungen
+
+Ab Version 0.9.18 lässt sich der Pfad auch in clawPDF selbst eintragen:
+**Anwendungseinstellungen → Allgemein → „Zentrale Konfiguration“**. Pfad eintippen oder mit
+„Durchsuchen“ wählen, dann speichern. Das geht ohne Administratorrechte und gilt für den
+angemeldeten Benutzer. Die Verteilung per Registry funktioniert unverändert weiter.
+
+Welcher Pfad gilt (der erste vorhandene):
+
+| Rang | Quelle | Gilt für | Im Einstellungsfenster |
+|---|---|---|---|
+| 1 | `HKLM\SOFTWARE\Policies\clawSoft\clawPDF`, Wert `CentralConfigFile` | alle Benutzer des Rechners | Feld zeigt diesen Pfad und ist gesperrt |
+| 2 | `HKLM\SOFTWARE\clawSoft\clawPDF`, Wert `CentralConfigFile` | alle Benutzer des Rechners | Feld zeigt diesen Pfad und ist gesperrt |
+| 3 | Feld „Zentrale Konfiguration“ in den Anwendungseinstellungen | den Benutzer | Feld ist frei änderbar |
+
+* **Der verteilte Pfad gewinnt immer.** Ist ein Registry-Wert gesetzt, kann der Benutzer den
+  Pfad nicht ändern. Sein eigener Eintrag bleibt gespeichert und gilt wieder, sobald der
+  Registry-Wert entfernt wird.
+* **Sofort wirksam:** Nach dem Speichern übernimmt clawPDF die Profile und Zuordnungen der Datei
+  gleich, nicht erst beim nächsten Start. Ist die Datei gerade nicht lesbar, weist clawPDF darauf
+  hin; der Pfad bleibt gespeichert und wird bei jedem Start erneut versucht.
+* **Fehlende Drucker:** Nennt die Datei Drucker, die es auf dem Rechner nicht gibt, bietet
+  clawPDF nach dem Speichern an, sie anzulegen. Dafür fragt Windows nach Administratorrechten.
+  Die geplante Aufgabe „clawPDF central printers“ läuft als SYSTEM und kennt nur den Pfad aus
+  der Registry. **Bei einem Pfad aus den Einstellungen legt sie keine Drucker an.** Kommt später
+  ein Drucker in der Datei dazu, legt ihn ein Administrator an (Anwendungseinstellungen →
+  Drucker oder `SetupHelper.exe /Printer=Add /Name="…"`), oder man verteilt den Pfad per Registry.
+* **Abschalten:** Feld leeren und speichern. Die zentralen Profile verschwinden sofort.
+* Umgebungsvariablen wie `%USERPROFILE%` oder `%LOGONSERVER%` sind erlaubt. Anführungszeichen um
+  den Pfad werden ignoriert.
+* „Einstellungen aus Datei laden“ (Debug) ändert den eingetragenen Pfad nicht. Eine fremde
+  Einstellungsdatei kann clawPDF also nicht auf eine andere zentrale Datei umlenken.
+
+Wofür das gedacht ist:
+
+* **Testen vor dem Verteilen:** die neue INI am eigenen Rechner eintragen und prüfen, bevor der
+  Registry-Wert für alle gesetzt wird.
+* **Kleine Umgebungen ohne Gruppenrichtlinie oder Intune:** Jeder trägt den Pfad einmal ein.
+* **Vorgabe, die Benutzer ändern dürfen:** Den Wert statt in `HKLM` beim Benutzer vorbelegen,
+  z. B. mit einem Registrierungselement der Gruppenrichtlinie (Benutzerkonfiguration, „Einmalig
+  anwenden“). Schlüssel `HKCU\Software\clawSoft\clawPDF\Settings\ApplicationSettings`, Wert
+  `CentralConfigFile` (REG_SZ). In diesem Schlüssel speichert clawPDF Backslashes doppelt:
+  `\\\\fileserver\\clawPDF$\\clawPDF-zentral.ini`. Setzen, während clawPDF nicht läuft, sonst
+  überschreibt es den Wert beim Beenden.
+
+Soll der Pfad **verbindlich** sein, gehört er in die Registry unter `HKLM` (Schritt 3a/3b). Nur
+dann ist das Feld gesperrt und nur dann legt die geplante Aufgabe die Drucker ohne Zutun an.
 
 ## Drucker aus der zentralen INI
 
@@ -57,7 +107,8 @@ richtet deshalb die geplante Aufgabe **„clawPDF central printers“** ein. Sie
 
 Die Aufgabe liest die zentrale INI und legt jeden dort zugeordneten Drucker an, den es auf dem
 Rechner noch nicht gibt. Ein neuer Drucker muss also nur noch in die INI. Ohne den Registry-Wert
-`CentralConfigFile` tut die Aufgabe nichts.
+`CentralConfigFile` tut die Aufgabe nichts, auch dann nicht, wenn ein Benutzer einen Pfad in den
+Einstellungen eingetragen hat (siehe oben).
 
 * **Es wird nur angelegt, nie entfernt.** Ein Drucker, der aus der INI verschwindet, bleibt auf
   den Rechnern. Zum Entfernen: `SetupHelper.exe /Printer=Remove /Name="clawPDF Alt"` als
@@ -380,6 +431,8 @@ Installation oder einem Update ein Drucker fehlt.
 
 | Beobachtung | Ursache und Lösung |
 |---|---|
+| Feld „Zentrale Konfiguration“ ist ausgegraut | Der Pfad ist per Registry (`HKLM`) für den Rechner festgelegt und hat Vorrang. Ändern lässt er sich nur dort. |
+| Pfad in den Einstellungen eingetragen, aber ein neuer Drucker erscheint nicht | Die geplante Aufgabe verwendet nur den Registry-Pfad. Drucker als Administrator anlegen oder den Pfad per Registry verteilen. |
 | Keine zentralen Profile | Registry-Wert fehlt oder Pfad falsch (`reg query` oben). Der Benutzer hat keinen Lesezugriff. Im Protokoll (Niveau „Warn“): `The central configuration … is not reachable` oder `… does not answer`. |
 | Profile da, aber ein Drucker hat nicht sein Profil/Papier | Der Drucker ist auf dem Rechner (noch) nicht installiert. Im Protokoll (Niveau „Info“): `The printer '…' is not installed on this computer`. Die Aufgabe „clawPDF central printers“ legt ihn an; in `SetupHelper.log` steht, warum nicht (Datei für den Rechner nicht erreichbar, ungültiger Name, abgeschaltet). |
 | Neuer Drucker erscheint nicht | Aufgabe von Hand auslösen (`schtasks /Run /TN "clawPDF central printers"`) und `SetupHelper.log` lesen. Häufigste Ursache: Das Computerkonto darf die Freigabe nicht lesen. |

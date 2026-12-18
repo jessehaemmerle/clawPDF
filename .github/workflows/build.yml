@@ -401,7 +401,7 @@ jobs:
           exit 0
 
       - name: Measure print jobs - new build
-        run: .github\scripts\Measure-PrintJobs.ps1 -Label new
+        run: .github\scripts\Measure-PrintJobs.ps1 -Label new -Scenarios plain, paper, mail, unreachable, usersetting
 
       - name: Compare the measurements
         run: |
@@ -445,6 +445,12 @@ jobs:
             }
           }
           if ($failed) { exit 1 }
+
+      # Operates the settings window: the path of the central configuration file can be entered there,
+      # a path published by the administrator locks the field.
+      - name: Settings window - path of the central configuration
+        shell: powershell
+        run: .github\scripts\Test-SettingsWindow.ps1
 
       - name: Upgrade test - uninstall
         run: |

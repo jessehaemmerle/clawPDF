@@ -11,6 +11,8 @@
     paper        paper from the paper library, profile from a central configuration file
     mail         as "paper", plus the e-mail action with automatic recipient detection
     unreachable  the central configuration is on a server that does not answer
+    usersetting  the path of the central configuration comes from the user's application settings
+                 (0.9.18 and later); a path published by the administrator must win over it
 
   Times (milliseconds, measured from the moment the document is handed to the spooler)
     pdf   until the PDF exists in the target folder
@@ -241,6 +243,57 @@ try {
         # 192.0.2.0/24 is reserved for documentation: no host answers there
         Set-Value $policyKey 'CentralConfigFile' '\\192.0.2.55\clawpdf\zentral.ini'
         Invoke-Scenario 'unreachable' "$work\unreachable" $documentText 4 300 | Out-Null
+    }
+
+    # ---- path of the central configuration from the application settings -------------------------
+    if ($Scenarios -contains 'usersetting') {
+        $central = "$work\usersetting-central"
+        $policy = "$work\usersetting-policy"
+        $user = "$work\usersetting-user"
+        # clawPDF is started by the spooler with the environment of the user: a variable of the
+        # profile is used in the path, as a user or a logon script would write it
+        $folder = Join-Path $env:LOCALAPPDATA 'clawPDF-usersetting'
+        New-Item -ItemType Directory $folder -Force | Out-Null
+        $typed = '%LOCALAPPDATA%\clawPDF-usersetting\zentral.ini'
+
+        Reset-Settings
+        Set-Value "$settingsKey\ApplicationSettings" 'LoggingLevel' 'Info'
+        Set-Profile $central $false $false
+        Export-Settings "$folder\zentral.ini"
+        Set-Profile $policy $false $false
+        Export-Settings "$folder\zentral-policy.ini"
+        Set-Profile $user $false $false
+
+        function Get-PdfCount([string] $path) { @(Get-ChildItem $path -Filter *.pdf -ErrorAction SilentlyContinue).Count }
+        function Get-UserSetting { (Get-ItemProperty "$settingsKey\ApplicationSettings" -ErrorAction SilentlyContinue).CentralConfigFile }
+
+        # 1. only the user's setting: the central file is used
+        Set-Value "$settingsKey\ApplicationSettings" 'CentralConfigFile' (Format-Value $typed)
+        Invoke-Scenario 'usersetting' $central $documentText 3 120 | Out-Null
+        if ((Get-PdfCount $user) -gt 0) { throw "the central configuration from the settings was not applied: PDF(s) in the user's folder" }
+        # clawPDF saves its settings when it ends: the path must stay as it was typed
+        if ((Get-UserSetting) -ne (Format-Value $typed)) { throw "the path in the settings changed to '$(Get-UserSetting)'" }
+
+        # 2. the administrator publishes another file: it wins, the user's setting stays stored
+        Set-Value $policyKey 'CentralConfigFile' "$folder\zentral-policy.ini"
+        $before = Get-PdfCount $central
+        Invoke-Scenario 'usersetting-policy' $policy $documentText 2 120 | Out-Null
+        if ((Get-PdfCount $central) -ne $before -or (Get-PdfCount $user) -gt 0) { throw 'the published path did not win over the path from the settings' }
+        if ((Get-UserSetting) -ne (Format-Value $typed)) { throw "the published path changed the user's setting to '$(Get-UserSetting)'" }
+
+        # 3. neither: the central profiles are gone, the user's own profile is used again
+        Remove-CentralConfiguration
+        Set-Value "$settingsKey\ApplicationSettings" 'CentralConfigFile' ''
+        $process = Start-Process "$installDir\clawPDF.exe" -ArgumentList '/InitializeSettings' -PassThru
+        if (-not $process.WaitForExit(120000)) { $process.Kill(); throw 'clawPDF /InitializeSettings did not finish' }
+        $left = @(Get-ChildItem "$settingsKey\ConversionProfiles" | Where-Object { (Get-ItemProperty $_.PSPath).IsCentral -eq 'True' }).Count
+        if ($left -gt 0) { throw "$left central profile(s) are left after the path was removed from the settings" }
+        # the central profile had replaced the user's profile with the same id: set it up again
+        Set-Profile $user $false $false
+        Invoke-Scenario 'usersetting-off' $user $documentText 2 120 | Out-Null
+
+        Write-Host "::notice title=Check $Label / usersetting::path from the settings ($typed) applied: $(Get-PdfCount $central) PDF(s) | published path wins: $(Get-PdfCount $policy) PDF(s) | switched off: $(Get-PdfCount $user) PDF(s) in the user's folder"
+        Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 finally {

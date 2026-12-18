@@ -44,6 +44,18 @@ namespace clawSoft.clawPDF.Core.Settings
         /// </summary>
         public string StationeryFolder { get; set; }
 
+        /// <summary>
+        ///     Central configuration file chosen by the user in the settings. A path that the administrator
+        ///     published machine-wide (registry, see CentralConfigFile) takes precedence over it.
+        /// </summary>
+        public string CentralConfigFile
+        {
+            get => _centralConfigFile;
+            set => _centralConfigFile = value ?? "";
+        }
+
+        private string _centralConfigFile = "";
+
         public LoggingLevel LoggingLevel { get; set; }
 
         public string PrimaryPrinter { get; set; }
@@ -59,6 +71,7 @@ namespace clawSoft.clawPDF.Core.Settings
             Language = "";
             LastUsedProfileGuid = "DefaultGuid";
             StationeryFolder = "";
+            CentralConfigFile = "";
             LoggingLevel = LoggingLevel.Error;
             PrinterDialogTopMost = true;
             Theme = Theme.System;
@@ -148,6 +161,15 @@ namespace clawSoft.clawPDF.Core.Settings
 
             try
             {
+                CentralConfigFile = Data.UnescapeString(data.GetValue(@"" + path + @"CentralConfigFile"));
+            }
+            catch
+            {
+                CentralConfigFile = "";
+            }
+
+            try
+            {
                 LoggingLevel =
                     (LoggingLevel)Enum.Parse(typeof(LoggingLevel), data.GetValue(@"" + path + @"LoggingLevel"));
             }
@@ -225,6 +247,7 @@ namespace clawSoft.clawPDF.Core.Settings
             data.SetValue(@"" + path + @"Language", Data.EscapeString(Language));
             data.SetValue(@"" + path + @"LastUsedProfileGuid", Data.EscapeString(LastUsedProfileGuid));
             data.SetValue(@"" + path + @"StationeryFolder", Data.EscapeString(StationeryFolder));
+            data.SetValue(@"" + path + @"CentralConfigFile", Data.EscapeString(CentralConfigFile));
             data.SetValue(@"" + path + @"LoggingLevel", LoggingLevel.ToString());
             data.SetValue(@"" + path + @"PrinterDialogTopMost", PrinterDialogTopMost.ToString());
             data.SetValue(@"" + path + @"Theme", Theme.ToString());
@@ -249,6 +272,7 @@ namespace clawSoft.clawPDF.Core.Settings
             copy.Language = Language;
             copy.LastUsedProfileGuid = LastUsedProfileGuid;
             copy.StationeryFolder = StationeryFolder;
+            copy.CentralConfigFile = CentralConfigFile;
             copy.LoggingLevel = LoggingLevel;
             copy.PrinterDialogTopMost = PrinterDialogTopMost;
             copy.Theme = Theme;
@@ -282,6 +306,7 @@ namespace clawSoft.clawPDF.Core.Settings
             if (!Language.Equals(v.Language)) return false;
             if (!LastUsedProfileGuid.Equals(v.LastUsedProfileGuid)) return false;
             if (!StationeryFolder.Equals(v.StationeryFolder)) return false;
+            if (!CentralConfigFile.Equals(v.CentralConfigFile)) return false;
             if (!PrinterDialogTopMost.Equals(v.PrinterDialogTopMost)) return false;
             if (!Theme.Equals(v.Theme)) return false;
             if (!LoggingLevel.Equals(v.LoggingLevel)) return false;
@@ -305,6 +330,7 @@ namespace clawSoft.clawPDF.Core.Settings
             sb.AppendLine("Language=" + Language);
             sb.AppendLine("LastUsedProfileGuid=" + LastUsedProfileGuid);
             sb.AppendLine("StationeryFolder=" + StationeryFolder);
+            sb.AppendLine("CentralConfigFile=" + CentralConfigFile);
             sb.AppendLine("LoggingLevel=" + LoggingLevel);
             sb.AppendLine("PrinterDialogTopMost=" + PrinterDialogTopMost);
             sb.AppendLine("Theme=" + Theme);

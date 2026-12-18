@@ -147,6 +147,7 @@
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Assistants\CentralConfigurationAssistant.cs" />
     <Compile Include="Assistants\RepairPrinterAssistant.cs" />
     <Compile Include="Assistants\RepairSpoolFolderAssistant.cs" />
     <Compile Include="COM\PrintFileHelperCom.cs" />

@@ -278,6 +278,11 @@ für Intune und Gruppenrichtlinien steht in
 
    Gleichwertig ist `HKLM\SOFTWARE\clawSoft\clawPDF`. Umgebungsvariablen wie `%LOGONSERVER%` sind erlaubt.
 
+   **Ohne Registry (ab 0.9.18):** Der Pfad lässt sich auch in clawPDF eintragen, unter
+   **Anwendungseinstellungen → Allgemein → „Zentrale Konfiguration“**. Das gilt für den
+   angemeldeten Benutzer und wirkt sofort nach dem Speichern. Ein per Registry verteilter Pfad
+   hat Vorrang und sperrt das Feld.
+
 **So verhält sich clawPDF:**
 
 * Bei jedem Start übernimmt es **alle Profile und Drucker-Zuordnungen** aus der zentralen
@@ -298,6 +303,8 @@ für Intune und Gruppenrichtlinien steht in
   („clawPDF central printers“, läuft als SYSTEM bei Rechnerstart, Anmeldung und einmal täglich)
   legt jeden in der Datei zugeordneten Drucker an, den es auf dem Rechner noch nicht gibt. Sie
   entfernt nie Drucker. Der Rechner (das Computerkonto) braucht dafür Lesezugriff auf die Datei.
+  Die Aufgabe verwendet nur den Pfad aus der Registry. Bei einem Pfad aus den Einstellungen
+  bietet clawPDF nach dem Speichern an, fehlende Drucker anzulegen (Administratorrechte nötig).
   Abschalten: Registry-Wert `CentralPrinters` = `0` neben `CentralConfigFile`.
 * Drucker lassen sich auch ohne zentrale Datei mit dem MSI verteilen, z. B.:
 

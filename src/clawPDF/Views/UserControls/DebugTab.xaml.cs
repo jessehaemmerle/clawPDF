@@ -175,6 +175,11 @@ namespace clawSoft.clawPDF.Views.UserControls
                 return;
             }
 
+            // Where this user's central configuration comes from is not taken from a file: the file could
+            // come from somebody else and would point clawPDF to their central profiles from now on.
+            var current = ViewModel?.ApplicationSettings ?? SettingsHelper.Settings.ApplicationSettings;
+            settings.ApplicationSettings.CentralConfigFile = current.CentralConfigFile;
+
             // the file only holds the settings of its printers: printers that do not exist on this
             // computer are created now, otherwise their settings would be dropped at the next start
             OfferToAddMissingPrinters(settings);

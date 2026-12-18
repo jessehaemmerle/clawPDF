@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Interop;
+using clawSoft.clawPDF.Assistants;
 using clawSoft.clawPDF.Helper;
 using clawSoft.clawPDF.Shared.Helper;
 using clawSoft.clawPDF.Shared.Helper.Logging;
@@ -21,6 +22,7 @@ namespace clawSoft.clawPDF.Views
         {
             var settings = SettingsHelper.Settings;
             var currentLanguage = settings.ApplicationSettings.Language;
+            var centralConfigFile = CentralConfiguration.GetConfigFile(settings.ApplicationSettings);
 
             var tmpSettings = settings.ApplicationSettings.Copy();
             var tmpProperties = settings.ApplicationProperties.Copy();
@@ -45,6 +47,9 @@ namespace clawSoft.clawPDF.Views
                 }
 
                 SettingsHelper.SaveSettings();
+
+                // a central configuration file entered in the settings is used at once
+                new CentralConfigurationAssistant().ApplyChangedFile(centralConfigFile);
             }
 
             //Translation of profiles are stored in their name property and could have been changed in the AppSettingsWindow

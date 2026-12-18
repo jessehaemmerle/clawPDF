@@ -14,6 +14,8 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     </UserControl.Resources>
+    <!-- the groups can be higher than the window: scroll then -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
         <HeaderedContentControl Name="LanguageControl" Template="{StaticResource HeaderPanelTemplate}"
                                 Header="Language">
@@ -81,5 +83,27 @@
                          Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
             </StackPanel>
         </HeaderedContentControl>
+
+        <HeaderedContentControl Name="CentralConfigControl" Margin="0 10 0 0"
+                                Template="{StaticResource HeaderPanelTemplate}" Header="Central configuration">
+            <StackPanel>
+                <Label>
+                    <TextBlock Name="CentralConfigFileLabel" TextWrapping="Wrap">Settings file (INI) with central profiles and printer settings, e.g. on a network share. They are read at every start, in addition to your own profiles.</TextBlock>
+                </Label>
+                <DockPanel>
+                    <Button Name="CentralConfigBrowseButton" DockPanel.Dock="Right" Margin="10 0 0 0" MinWidth="80"
+                            Padding="3 0 3 0" Height="24" Click="CentralConfigBrowseButton_OnClick"
+                            IsEnabled="{Binding CentralConfigIsEditable}">
+                        Browse
+                    </Button>
+                    <TextBox Name="CentralConfigFileTextBox" Text="{Binding CentralConfigFile, UpdateSourceTrigger=PropertyChanged}" Height="24"
+                             IsEnabled="{Binding CentralConfigIsEditable}"
+                             Foreground="{StaticResource ControlDefaultForeground}" Background="{StaticResource ContainerBackground}" />
+                </DockPanel>
+                <TextBlock Name="CentralConfigManagedText" TextWrapping="Wrap" Margin="5 5 0 0"
+                           Visibility="{Binding CentralConfigManagedVisibility}">This path is set for the whole computer by your administrator and can't be changed here.</TextBlock>
+            </StackPanel>
+        </HeaderedContentControl>
     </StackPanel>
+    </ScrollViewer>
 </UserControl>
